@@ -66,11 +66,17 @@ class Finish(BaseModel):
 
 def search_knowledge(run: Run, args: SearchKnowledge) -> Outcome:
     try:
-        new = run.search(args.query, tables=3, definitions=3)
+        found = run.search(args.query, tables=3, definitions=3)
     except SearchUnavailable:
         return Outcome("Search is unavailable. Continue without it.", ok=False, may_repeat=True)
+    if not found.tables and not found.definitions:
+        return Outcome(
+            "Nothing in the database matches these words. If the question needs data that is not "
+            "there, call decline."
+        )
+    new = run.remember(found)
     if not new.tables and not new.definitions:
-        return Outcome("Nothing new was found.")
+        return Outcome("Everything that matches is already shown above.")
     return Outcome(prompts.knowledge(new))
 
 

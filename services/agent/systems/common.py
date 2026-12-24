@@ -15,10 +15,10 @@ def first_search(run: Run) -> Generator[Step, None, SearchResponse]:
     """Always done by code, so that every system starts with the same information."""
     started = time.perf_counter()
     settings = run.request.settings
-    if settings.context is not None:
-        found = run.remember(settings.context)
-    else:
+    found = settings.context
+    if found is None:
         found = run.search(run.request.question, settings.tables, settings.definitions)
+    run.remember(found)
     names = ", ".join(table.name for table in found.tables) or "none"
     notes = "".join(f"\nDefinition: {definition.text}" for definition in found.definitions)
     yield run.step("search", f"Tables: {names}{notes}", by="code", started=started)

@@ -10,7 +10,7 @@ The project asks one question: **when does a task need an agent, and when is a f
 | Fixed pipeline | The same steps in the same order, with up to two repairs |
 | Agent | The model picks each step. Code decides what is allowed |
 
-> **Status:** the system is built and tested with a scripted model. It has not been evaluated with a real model yet, so there are no accuracy results.
+> **Status:** the system is built and runs with Qwen3.5-4B on a laptop. It has not been evaluated yet, so there are no accuracy results.
 
 ## Quick start
 
@@ -27,6 +27,15 @@ To use a real model, point the project at any server with an OpenAI-compatible c
 ```sh
 cp .env.example .env    # then set the address and name of the model
 docker compose up --build
+```
+
+**On Windows with a local Qwen model**, one command starts both the model and the app:
+
+```powershell
+winget install ggml.llamacpp
+# Put Qwen3.5-4B-Q4_K_M.gguf (2.7 GB) in data\models, from
+# https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
+.\start.ps1             # stop everything with: .\start.ps1 stop
 ```
 
 ## Architecture

@@ -57,11 +57,11 @@ class Run:
         self.usage = Usage()
 
     def search(self, query: str, tables: int, definitions: int) -> SearchResponse:
-        """Searches, remembers what was found, and returns only what is new."""
         request = SearchRequest(query=query, tables=tables, definitions=definitions)
-        return self.remember(self.clients.retrieval.search(request, self.trace.trace_id))
+        return self.clients.retrieval.search(request, self.trace.trace_id)
 
     def remember(self, found: SearchResponse) -> SearchResponse:
+        """Keeps what was found for the answer, and returns only what is new."""
         new = SearchResponse(
             tables=[t for t in found.tables if t.name not in self.tables],
             definitions=[d for d in found.definitions if d.id not in self.definitions],

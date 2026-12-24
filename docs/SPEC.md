@@ -1,6 +1,6 @@
 # AI data analyst agent: spec and architecture
 
-Status, 2026-12-24: milestones M1 to M5 are built and tested with a scripted model. No real model has been run yet, so there are no accuracy results.
+Status, 2026-12-24: milestones M1 to M5 are built, and the app runs with Qwen3.5-4B on the laptop. It has not been evaluated yet, so there are no accuracy results.
 
 ## Summary
 
@@ -387,7 +387,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 
 | Risk | Response |
 | --- | --- |
-| Too slow for several model calls per request | I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). M6 starts by measuring it. If it is too slow, use a smaller model or a hosted one, which is a configuration change |
+| Too slow for several model calls per request | I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). A first look with the 4B: about 16 tokens written per second, 12 to 23 seconds for a simple question on the sample shop, and 2 minutes for an investigation. The 9B left under 1 GB of memory free. If it is too slow, use a smaller model or a hosted one, which is a configuration change |
 | The small model uses tools badly, or loses track in long investigations | M6 tries one investigation before the full runs. Compare 4B, 9B and one hosted model |
 | Tool-use scores disagree between sizes | The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). E4 decides on our own task |
 | Definitions are easier to find than real company documents, because each was written for one question | Stated as a limitation. Reworded questions in E3 test it |

@@ -95,7 +95,7 @@ def knowledge(found: SearchResponse) -> str:
     if found.definitions:
         notes = "\n".join(f"- {definition.text}" for definition in found.definitions)
         parts.append(f"Business definitions that may apply:\n{notes}")
-    return "\n\n".join(parts) or "Nothing found."
+    return "\n\n".join(parts) or "No table or definition matches the question."
 
 
 def describe(text: str, result: QueryResult) -> list[dict]:
