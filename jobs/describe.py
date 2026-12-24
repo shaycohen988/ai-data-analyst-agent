@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from jobs.facts import (
     MAX_NOTE_LENGTH,
+    Column,
     Table,
     literal,
     quoted,
@@ -215,7 +216,7 @@ def _describe_table(
         text = model.fill(TableText, about, [])
         entry["description"] = (_clean(text.description) if text else "") or UNKNOWN
         entry["other_words"] = _words(text.other_words) if text else []
-    series = _series(columns)
+    series = _series([column for column in table.columns if column.name in columns])
     for name, members in series.items():
         if len(members) > 1:
             example = lines[members[0]].partition(members[0])[2]
@@ -235,20 +236,25 @@ def _describe_table(
         entry["columns"].setdefault(name, {"meaning": UNKNOWN, "other_words": []})
 
 
-def _series(columns: list[str]) -> dict[str, list[str]]:
+def _series(columns: list[Column]) -> dict[str, list[str]]:
     """Columns such as player_1 to player_11 mean the same, so the model explains them once.
 
-    They are grouped under player_#. Every other column is a group of its own.
+    They are grouped under player_#. Every other column is a group of its own. That includes A1 to
+    A16: where the name says nothing, each column can mean something else.
     """
-    groups: dict[str, list[str]] = {}
-    for name in columns:
-        same = re.sub(r"\d+", "#", name) if len(re.findall(r"\d+", name)) == 1 else name
-        groups.setdefault(same, []).append(name)
-    return {
-        key: members
-        for name, group in groups.items()
-        for key, members in ([(name, group)] if len(group) > 2 else [(one, [one]) for one in group])
-    }
+    groups: dict[tuple[str, str], list[str]] = {}
+    for column in columns:
+        is_numbered = re.fullmatch(r"\D*[^\W\d_]{3}\D*\d+\D*|\D*\d+\D*[^\W\d_]{3}\D*", column.name)
+        same = re.sub(r"\d+", "#", column.name) if is_numbered else column.name
+        groups.setdefault((same, column.kind), []).append(column.name)
+    series = {}
+    for (name, _), members in groups.items():
+        # The same name with two types would be two groups. Only one of them can use it.
+        if len(members) > 2 and name not in series:
+            series[name] = members
+        else:
+            series |= {member: [member] for member in members}
+    return series
 
 
 def _explain_columns(

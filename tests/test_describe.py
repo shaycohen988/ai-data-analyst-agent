@@ -7,8 +7,8 @@ import httpx2
 import pytest
 from starlette.testclient import TestClient
 
-from jobs.describe import SYSTEM, Model, describe, known, read_texts
-from jobs.facts import read_table
+from jobs.describe import SYSTEM, Model, _series, describe, known, read_texts
+from jobs.facts import Column, read_table
 from sample import shop
 from tests.fake_model.server import create_app
 
@@ -132,6 +132,18 @@ def test_numbered_columns_are_explained_once(tmp_path):
     assert "- player_# INTEGER; examples 7; # stands for a number, 11 columns" in asked
     assert "player_2" not in asked
     assert len(columns) == 14
+
+
+def test_numbers_make_a_series_only_if_the_name_means_something():
+    def series(*columns: tuple[str, str]) -> dict[str, list[str]]:
+        return _series([Column(name, kind) for name, kind in columns])
+
+    alike = [(f"home_player_X{n}", "INTEGER") for n in range(3)]
+    assert series(*alike) == {"home_player_X#": [name for name, _ in alike]}
+    assert series(("A1", "TEXT"), ("A2", "TEXT"), ("A3", "TEXT")).keys() == {"A1", "A2", "A3"}
+    # Different types mean different things, whatever the names say.
+    mixed = series(("col1", "TEXT"), ("col2", "REAL"), ("col3", "INTEGER"))
+    assert mixed.keys() == {"col1", "col2", "col3"}
 
 
 def test_useless_replies_are_marked_and_not_repeated(clinic):
