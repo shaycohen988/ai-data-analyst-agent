@@ -1,6 +1,6 @@
 # AI data analyst agent: spec and architecture
 
-Status: approved on 2026-12-24 and being built. No model has been run yet; evaluation comes after the code.
+Status, 2026-12-24: milestones M1 to M5 are built and tested with a scripted model. No real model has been run yet, so there are no accuracy results.
 
 ## Summary
 
@@ -139,7 +139,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 
 Each request ends as **answered**, **declined** (the data cannot answer it) or **failed** (no reliable query was found). A failure is stated plainly and never hidden behind a guess.
 
-**Invented numbers are caught.** The table and chart come directly from the database. The model writes only the text, and code checks that every number in it appears in a query result. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.
+**Invented numbers are caught.** The table and chart come directly from the database. The model writes only the text, and code checks that every number in it appears in the result, in its SQL, or in the question. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.
 
 **Code picks the chart** from the shape of the result:
 
@@ -177,7 +177,7 @@ The full schema is about 76,000 characters, too much to send to a small local mo
 
 The right definition is among the best 3 results for 94.8% of questions. Tables and definition are both found on the first search for about 90%.
 
-These figures use table and column names only, and cover all 498 questions, including the test set. Final settings will be chosen on dev, where the same method finds all tables for 91.9% and the definition for 93.8%.
+These figures use table and column names only, and cover all 498 questions, including the test set. Final settings are chosen on dev, where the built service finds all tables for 91.9% and the definition for 93.8%. It also sends the column descriptions, which explain codes such as `B`, so the median is 12,400 characters there.
 
 **Memory** saves facts learned from past work, such as "East Bohemia is stored as `east Bohemia`".
 
@@ -202,7 +202,7 @@ B and C have the same information available. So A against B shows what feedback 
 ### Data
 
 - **Questions:** 498 from the corrected release of BIRD Mini-Dev (Arcwise-Plat). An audit found annotation errors in 52.8% of the first release, and these are the auditors' corrections. The 2026 official release is too hard to be useful here: a 35B model scores 21.2%.
-- **Database:** I merged all 11 BIRD databases into one 1.1 GB file to test the idea. 496 of 498 reference queries return the same result as on the original. The other 2 do not finish within 60 seconds on either, so they are excluded.
+- **Database:** I merged all 11 BIRD databases into one 1.1 GB file to test the idea. 496 of 498 reference queries return the same result as on the original. The other 2 (numbers 518 and 701) do not finish within 60 seconds on either, so they are excluded.
 - **Split by source database:** 160 dev questions from superhero, student_club, financial and california_schools, and 336 test questions from the other seven. Settings are tuned on dev only. Test runs once per final configuration.
 - **Investigations:** 30 handwritten tasks. Each has a final answer that code can check and a list of facts a good analysis must find.
 
@@ -244,7 +244,9 @@ One larger hosted model can also run E6, to show whether the design or the small
 - **The test set reliably detects only differences of about 5 to 7 points.** Smaller ones are reported as inconclusive.
 - The 30 investigations and 20 memory pairs show only large differences.
 
-Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model file hash, llama.cpp build, prompt versions, settings, dataset checksum and git commit.
+Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model name, prompt version, settings, dataset checksum and git commit. The model file hash and llama.cpp build are added in M6.
+
+**The evaluation itself is checked.** A stand-in model that returns every reference query scores 100% on dev through all three systems. So the services, the runner and the grader lose no correct answers, and the safety checks raise no false alarm.
 
 ## Reliability is tested, not claimed
 
@@ -262,6 +264,7 @@ Removing a database creates unanswerable questions with known answers at no labe
 
 | Failure | Behaviour |
 | --- | --- |
+| The user closes the page | The run ends after the current step, so the next user is not blocked |
 | Invalid tool call | The error goes back to the model and uses one step |
 | Retrieval down at the first search | `failed`: search is unavailable. The model is not asked to guess |
 | Retrieval down later | Reported to the model. The run continues |
@@ -323,6 +326,7 @@ services/
       agent.py         C: tool-using agent, both modes
     tools.py           tool definitions, argument validation, dispatch
     gate.py            checks on every final query
+    run.py             state of one request
     clients.py         calls to Retrieval, SQL and the model
     answer.py          text, number check, claims
     charts.py          chart rules and checks
@@ -331,7 +335,7 @@ services/
   retrieval/
     api.py             POST /search, /values, /facts
     index.py           table, definition and value search
-    memory.py          saved facts
+    memory.py          saved facts (M8, not built yet)
   sql/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
@@ -353,6 +357,8 @@ cp .env.example .env     # model address, name and key
 docker compose up        # starts with the sample database
 ```
 
+To see the page without any model, `compose.fake.yaml` adds a scripted one that replies to the example questions.
+
 **Tests** run without a model:
 
 - **SQL service:** writes, `ATTACH`, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and `EXPLAIN DELETE` compiles.
@@ -364,16 +370,16 @@ docker compose up        # starts with the sample database
 
 ## Milestones: build first, then evaluate
 
-| Milestone | Deliverable | Done when |
-| --- | --- | --- |
-| **M1** Data | Build jobs, Retrieval and SQL services, grader | Search recall is reported on dev, and the grader passes its self-check |
-| **M2** Baselines | Systems A and B, web page with charts, quick start | One command starts everything, and both pass tests with a scripted model |
-| **M3** Agent | System C for questions | Every rule that code enforces has a passing test |
-| **M4** Investigations | Plan, chart and finish tools | An investigation runs end to end with a scripted model |
-| **M5** MCP server (optional) | Three read-only tools for other apps | An MCP client can query the warehouse, and a write is refused |
-| **M6** Evaluation | Model running on this laptop, reliability suite, 30 investigations, E1 to E6 | Speed and tool use are measured first, then results are reported on dev and test |
-| **M7** Evidence | Failure analysis, README with results, recorded demo | Results are final, and a stranger can run the quick start |
-| **M8** Memory (optional) | Saved facts, 20 question pairs | E7 is reported |
+| Milestone | Deliverable | Done when | Status |
+| --- | --- | --- | --- |
+| **M1** Data | Build jobs, Retrieval and SQL services, grader | Search recall is reported on dev, and the grader passes its self-check | Built |
+| **M2** Baselines | Systems A and B, web page with charts, quick start | One command starts everything, and both pass tests with a scripted model | Built |
+| **M3** Agent | System C for questions | Every rule that code enforces has a passing test | Built |
+| **M4** Investigations | Plan, chart and finish tools | An investigation runs end to end with a scripted model | Built |
+| **M5** MCP server (optional) | Three read-only tools for other apps | An MCP client can query the warehouse, and a write is refused | Built |
+| **M6** Evaluation | Model running on this laptop, reliability suite, 30 investigations, E1 to E6 | Speed and tool use are measured first, then results are reported on dev and test | Next |
+| **M7** Evidence | Failure analysis, README with results, recorded demo | Results are final, and a stranger can run the quick start | |
+| **M8** Memory (optional) | Saved facts, 20 question pairs | E7 is reported | |
 
 **The cost of this order.** If the model turns out to be too slow or weak at using tools, we learn it after the code is written. The code limits that risk: the model is a configuration setting, and systems A and B need no tool use.
 
@@ -426,6 +432,6 @@ This is a starting list, not a full literature review.
 
 **Other sources:** [BIRD Mini-Dev 2026](https://huggingface.co/datasets/birdsql/bird_mini_dev), [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), [Arctic-Text2SQL-R1-7B](https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B), [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), and the [CS 329Z project guide](https://cs329z.stanford.edu/project.html), used as a quality bar.
 
-**Measured on this machine:** search recall, schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.
+**Measured on this machine:** search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.
 
 **Not known yet:** speed on this laptop, accuracy of any system, and how well either model uses tools on this task.
