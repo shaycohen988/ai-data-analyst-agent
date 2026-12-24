@@ -67,7 +67,7 @@ def main() -> None:
     references = {q.id: q.sql for split in ("dev", "test") for q in load(split)}
     with ThreadPoolExecutor(4) as pool:
         outcomes = pool.map(lambda r: grader.grade(r["sql"], references[r["id"]]), records)
-        graded = [record | {"outcome": outcome} for record, outcome in zip(records, outcomes)]
+        graded = [r | {"outcome": o} for r, o in zip(records, outcomes, strict=True)]
     target = args.run.with_suffix(".graded.jsonl")
     target.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in graded), "utf-8")
     print(f"Wrote {target}")

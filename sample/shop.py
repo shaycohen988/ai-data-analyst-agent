@@ -60,36 +60,8 @@ CITIES = {
     "ES": ["Madrid", "Sevilla"],
     "NL": ["Amsterdam", "Den Haag"],
 }
-FIRST = [
-    "Anna",
-    "Ben",
-    "Clara",
-    "David",
-    "Elif",
-    "Felix",
-    "Greta",
-    "Hugo",
-    "Ines",
-    "Jonas",
-    "Katja",
-    "Liam",
-    "Mara",
-    "Nico",
-    "Olga",
-]
-LAST = [
-    "Adler",
-    "Bianchi",
-    "Costa",
-    "Dubois",
-    "Ernst",
-    "Fischer",
-    "Garcia",
-    "Hansen",
-    "Ivanova",
-    "Jansen",
-    "Keller",
-]
+FIRST = "Anna Ben Clara David Elif Felix Greta Hugo Ines Jonas Katja Liam Mara Nico Olga".split()
+LAST = "Adler Bianchi Costa Dubois Ernst Fischer Garcia Hansen Ivanova Jansen Keller".split()
 PRODUCTS = {
     "Kitchen": ["Kettle", "Toaster", "Blender", "Pan", "Knife set", "Scale"],
     "Garden": ["Hose", "Rake", "Planter", "Lantern", "Gloves"],

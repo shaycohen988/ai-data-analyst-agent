@@ -1,0 +1,78 @@
+import json
+import sys
+from pathlib import Path
+
+import openai
+import pytest
+from starlette.testclient import TestClient
+
+from contracts.agent import Answer, AnswerEvent, AskRequest, Step
+from jobs import build
+from services.agent.api import answer
+from services.agent.clients import Clients, ModelClient, RetrievalClient, SqlClient
+from services.retrieval import api as retrieval_api
+from services.retrieval.index import Index
+from services.sql import api as sql_api
+from services.sql.warehouse import Warehouse
+from tests.fake_model.server import create_app
+
+
+@pytest.fixture(scope="session")
+def built(tmp_path_factory) -> Path:
+    """The sample shop, built by the real job."""
+    folder = tmp_path_factory.mktemp("sample")
+    arguments = ["build", "sample", "--warehouse", str(folder / "warehouse.db")]
+    sys_argv, sys.argv = sys.argv, [*arguments, "--index", str(folder / "index.db")]
+    try:
+        build.main()
+    finally:
+        sys.argv = sys_argv
+    return folder
+
+
+@pytest.fixture(scope="session")
+def warehouse(built) -> Warehouse:
+    return Warehouse(built / "warehouse.db", timeout_seconds=1)
+
+
+@pytest.fixture(scope="session")
+def index(built) -> Index:
+    return Index(built / "index.db")
+
+
+class Lab:
+    """All three services with their real HTTP APIs, and a model that follows a script."""
+
+    def __init__(self, warehouse: Warehouse, index: Index, traces: Path):
+        self.retrieval = RetrievalClient(TestClient(retrieval_api.create_app(index)))
+        self.sql = SqlClient(TestClient(sql_api.create_app(warehouse)))
+        self.traces = traces
+        self.requests: list[dict] = []  # What the model was asked.
+
+    def ask(self, question: str, replies: list, **options) -> tuple[list[Step], Answer]:
+        script = iter(replies)
+
+        def reply(body: dict):
+            self.requests.append(body)
+            return next(script)
+
+        client = openai.OpenAI(
+            base_url="http://testserver/v1",
+            api_key="none",
+            http_client=TestClient(create_app(reply)),
+            max_retries=0,
+        )
+        clients = Clients(self.retrieval, self.sql, ModelClient(client, "scripted"))
+        events = list(answer(AskRequest(question=question, **options), clients, self.traces))
+        assert isinstance(events[-1], AnswerEvent)
+        assert not list(script), "the run ended before the script did"
+        return [event.step for event in events[:-1]], events[-1].answer
+
+    def trace(self) -> list[dict]:
+        lines = next(self.traces.glob("*.jsonl")).read_text("utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+
+@pytest.fixture
+def lab(warehouse, index, tmp_path) -> Lab:
+    return Lab(warehouse, index, tmp_path)

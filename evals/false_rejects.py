@@ -20,7 +20,7 @@ def main() -> None:
     warehouse = Warehouse(WAREHOUSE)
     with ThreadPoolExecutor(4) as pool:
         responses = list(pool.map(lambda question: warehouse.run(question.sql), questions))
-    rejected = [(q.id, r.error) for q, r in zip(questions, responses) if r.error]
+    rejected = [(q.id, r.error) for q, r in zip(questions, responses, strict=True) if r.error]
     for id_, error in rejected:
         print(f"{id_}: {error.kind}: {error.message}")
     filters = sum(len(response.filters) for response in responses)

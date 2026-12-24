@@ -4,55 +4,9 @@ import re
 import unicodedata
 
 STOP_WORDS = frozenset(
-    [
-        "the",
-        "a",
-        "an",
-        "of",
-        "in",
-        "is",
-        "are",
-        "was",
-        "were",
-        "what",
-        "which",
-        "who",
-        "how",
-        "many",
-        "much",
-        "for",
-        "to",
-        "and",
-        "or",
-        "by",
-        "on",
-        "with",
-        "that",
-        "from",
-        "among",
-        "have",
-        "has",
-        "had",
-        "does",
-        "do",
-        "did",
-        "at",
-        "as",
-        "be",
-        "it",
-        "its",
-        "than",
-        "list",
-        "name",
-        "please",
-        "their",
-        "there",
-        "this",
-        "those",
-        "these",
-        "if",
-        "give",
-    ]
+    "the a an of in is are was were what which who how many much for to and or by on with that "
+    "from among have has had does do did at as be it its than list name please their there this "
+    "those these if give".split()
 )
 
 
