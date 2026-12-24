@@ -110,7 +110,7 @@ def test_search_says_when_nothing_is_new(lab):
         "How many customers are there?",
         [("find_tables", {"query": "customers"}), ("decline", {"reason": "Not needed."})],
     )
-    assert "Nothing new" in steps[1].result
+    assert "Nothing new. The whole database is already shown above." in steps[1].result
     assert "call decline" in steps[1].result
 
 

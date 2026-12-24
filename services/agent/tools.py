@@ -71,10 +71,11 @@ def find_tables(run: Run, args: FindTables) -> Outcome:
         return Outcome("Search is unavailable. Continue without it.", ok=False, may_repeat=True)
     new = run.remember(found)
     if not new.tables and not new.definitions:
+        everything = run.tables.keys() >= set(found.all_tables)
+        shown = "The whole database" if everything else "What comes closest"
         return Outcome(
-            "Nothing new. The closest tables and definitions are already shown above. To look for "
-            "a name or another value, use find_values. If the question needs data that is not "
-            "there, call decline."
+            f"Nothing new. {shown} is already shown above. To look for a name or another value, "
+            "use find_values. If the question needs data that is not there, call decline."
         )
     return Outcome(prompts.knowledge(new))
 
