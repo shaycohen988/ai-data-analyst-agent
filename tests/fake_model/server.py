@@ -50,7 +50,7 @@ ITEMS = "JOIN order_items i USING (order_id) JOIN products p USING (product_id)"
 DEMO: dict[str, list[Reply]] = {
     "How many active customers live in Munich?": [
         ("run_query", {"sql": CITY.format("Munich")}),
-        ("lookup_values", {"text": "Munich", "table": "customers", "column": "city"}),
+        ("find_values", {"text": "Munich", "table": "customers", "column": "city"}),
         ("submit", {"sql": CITY.format("München")}),
     ],
     "What is the revenue per product category?": [
@@ -64,7 +64,7 @@ DEMO: dict[str, list[Reply]] = {
         ),
     ],
     "Which employees took sick leave last month?": [
-        ("search_knowledge", {"query": "employee sick leave absence"}),
+        ("find_tables", {"query": "employee sick leave absence"}),
         ("decline", {"reason": "The shop database holds nothing about employees or leave."}),
     ],
     "What separates orders that are returned: product category, or delivery time?": [

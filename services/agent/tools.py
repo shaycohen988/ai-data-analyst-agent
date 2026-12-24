@@ -24,11 +24,11 @@ class Outcome:
     may_repeat: bool = False  # The same call can succeed next time, so it is not a loop.
 
 
-class SearchKnowledge(BaseModel):
+class FindTables(BaseModel):
     query: str = Field(min_length=1, max_length=300, description="Words to look for")
 
 
-class LookupValues(BaseModel):
+class FindValues(BaseModel):
     text: str = Field(min_length=1, max_length=200, description="The value as people write it")
     table: str = Field(default="", description="Search only this table")
     column: str = Field(default="", description="Search only this column")
@@ -64,7 +64,7 @@ class Finish(BaseModel):
     claims: list[Claim] = Field(min_length=1, max_length=8)
 
 
-def search_knowledge(run: Run, args: SearchKnowledge) -> Outcome:
+def find_tables(run: Run, args: FindTables) -> Outcome:
     try:
         found = run.search(args.query, tables=3, definitions=3)
     except SearchUnavailable:
@@ -80,7 +80,7 @@ def search_knowledge(run: Run, args: SearchKnowledge) -> Outcome:
     return Outcome(prompts.knowledge(new))
 
 
-def lookup_values(run: Run, args: LookupValues) -> Outcome:
+def find_values(run: Run, args: FindValues) -> Outcome:
     try:
         found = run.values(args.text, args.table, args.column)
     except SearchUnavailable:
@@ -195,11 +195,15 @@ class Tool:
 
 
 TOOLS: dict[str, Tool] = {
-    "search_knowledge": Tool(
-        "Find more tables and business definitions.", SearchKnowledge, search_knowledge
+    "find_tables": Tool(
+        "Find which table to use, from words in its name or columns, and business definitions.",
+        FindTables,
+        find_tables,
     ),
-    "lookup_values": Tool(
-        "Find how a text value is really spelled in the database.", LookupValues, lookup_values
+    "find_values": Tool(
+        "Find where a text value, such as a person or a city, is stored and how it is spelled.",
+        FindValues,
+        find_values,
     ),
     "run_query": Tool("Run a query and see the first rows.", RunQuery, run_query),
     "submit": Tool("Give the final query.", Submit, submit, ("question",)),

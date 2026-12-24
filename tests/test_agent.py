@@ -108,8 +108,8 @@ def test_search_says_whether_nothing_exists_or_nothing_is_new(lab):
     steps, _ = lab.ask(
         "How many customers are there?",
         [
-            ("search_knowledge", {"query": "employee sick leave"}),
-            ("search_knowledge", {"query": "customers"}),
+            ("find_tables", {"query": "employee sick leave"}),
+            ("find_tables", {"query": "customers"}),
             ("decline", {"reason": "Not needed."}),
         ],
     )
@@ -159,7 +159,7 @@ def test_search_down_later_does_not_stop_the_run(lab):
     steps, answer = lab.ask(
         "How many orders were delivered?",
         [
-            ("lookup_values", {"text": "delivered"}),
+            ("find_values", {"text": "delivered"}),
             ("submit", {"sql": COUNT.format("D")}),
             "Many orders were delivered.",
         ],

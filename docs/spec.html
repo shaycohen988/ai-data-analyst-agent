@@ -218,12 +218,12 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </thead>
 <tbody>
 <tr>
-<td><code>search_knowledge</code></td>
+<td><code>find_tables</code></td>
 <td>Both</td>
 <td>More tables and definitions</td>
 </tr>
 <tr>
-<td><code>lookup_values</code></td>
+<td><code>find_values</code></td>
 <td>Both</td>
 <td>Closest stored values and their columns</td>
 </tr>
@@ -1001,7 +1001,7 @@ const cases=[
 {q:'What separates loans that go bad: region, or monthly payment?',s:[
 ['Code','search','Finds only loan and account. The loan description explains the codes: B is not paid, D is in debt.'],
 ['Model','make_plan','Compare regions, compare payment sizes, decide which separates loans better.'],
-['Model','search_knowledge','“Region of an account” finds the district table, and that A3 is the region.'],
+['Model','find_tables','“Region of an account” finds the district table, and that A3 is the region.'],
 ['Model','run_query','By region: seven of eight lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.'],
 ['Model','run_query','By monthly payment: the share rises with every step.',"SELECT CASE WHEN payments < 2000 THEN 'under 2,000' ... END AS band,\n  100.0 * SUM(status IN ('B','D')) / COUNT(*) AS bad_share\nFROM loan GROUP BY band"],
 ['Model','make_chart','Bar chart, payment band against share of bad loans.'],
@@ -1011,7 +1011,7 @@ c:['Share of loans that went bad, by monthly payment',[['Under 2,000',3.1],['2,0
 {q:'How many accounts in East Bohemia are billed after each transaction?',s:[
 ['Code','search','Finds 9 tables, including account and district, and the definition: \'POPLATEK PO OBRATU\' means issuance after transaction.'],
 ['Model','run_query','Returns 0. Valid SQL, wrong answer.',"SELECT COUNT(*) FROM account a\nJOIN district d ON a.district_id = d.district_id\nWHERE d.A3 = 'East Bohemia'\n  AND a.frequency = 'POPLATEK PO OBRATU'",1],
-['Model','lookup_values','“East Bohemia” is stored as east Bohemia, in district.A3.'],
+['Model','find_values','“East Bohemia” is stored as east Bohemia, in district.A3.'],
 ['Model','submit','Passes the gate with d.A3 = \'east Bohemia\'.']],a:'13',t:'accounts in east Bohemia are billed after each transaction.'},
 {q:'Which employees took sick leave last month?',s:[
 ['Code','search','Best matches are posts, member, users and schools. None describes employees or leave.'],

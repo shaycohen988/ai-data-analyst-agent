@@ -24,14 +24,14 @@ The model's steps are scripted by hand to show the design, because no model has 
 
 1. Search (code) finds 9 tables, including `account` and `district`, and the definition `'POPLATEK PO OBRATU'` = issuance after transaction.
 2. `run_query` filters on `A3 = 'East Bohemia'`. The query is valid and returns **0**, which is wrong.
-3. `lookup_values` shows that the stored spelling is `east Bohemia`.
+3. `find_values` shows that the stored spelling is `east Bohemia`.
 4. `submit` passes the gate. The answer is **13**.
 
 **Investigation:** What separates loans that go bad: region, or monthly payment?
 
 1. Search (code) finds only `loan` and `account`. The `loan` description explains the status codes: B is not paid, D is in debt.
 2. `make_plan`: compare regions, compare payment sizes, decide which separates loans better.
-3. `search_knowledge("region of an account")` finds `district`, and that `A3` is the region.
+3. `find_tables("region of an account")` finds `district`, and that `A3` is the region.
 4. `run_query` by region: seven of eight regions lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.
 5. `run_query` by monthly payment: 3.1%, 9.1%, 11.3% and 20.4%, rising with every step.
 6. `make_chart` draws a bar chart of payment size against share of bad loans.
@@ -105,8 +105,8 @@ The model's steps are scripted by hand to show the design, because no model has 
 
 | Tool | Used in | Returns |
 | --- | --- | --- |
-| `search_knowledge` | Both | More tables and definitions |
-| `lookup_values` | Both | Closest stored values and their columns |
+| `find_tables` | Both | More tables and definitions |
+| `find_values` | Both | Closest stored values and their columns |
 | `run_query` | Both | First rows, or the exact error with a suggested name |
 | `decline` | Both | Ends with an explanation |
 | `submit` | Questions | Accepted, or rejected with the reason |
