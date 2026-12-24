@@ -5,6 +5,7 @@ import json
 import httpx2
 import pytest
 
+from contracts.retrieval import SearchResponse, Table
 from services.agent.clients import RetrievalClient, SqlClient
 
 MUNICH = "SELECT count(*) AS customers FROM customers WHERE city = '{}'"
@@ -197,3 +198,13 @@ def test_every_step_is_traced_under_one_id(lab):
     trace = lab.trace()
     assert [r["event"] for r in trace] == ["request", "step", "model", "step", "answer"]
     assert {record["trace_id"] for record in trace} == {answer.trace_id}
+
+
+def test_only_the_agent_sees_the_names_of_the_other_tables(lab):
+    shown = Table(name="orders", schema_text="CREATE TABLE orders ( -- 2000 rows\n);")
+    context = SearchResponse(tables=[shown], all_tables=["customers", "orders", "returns"])
+    lab.ask("Who?", [("decline", {"reason": "Enough."})], settings={"context": context})
+    lab.ask("Who?", ["```sql\nSELECT 1\n```"], system="single", settings={"context": context})
+    agent, single = (request["messages"][1]["content"] for request in lab.requests[:2])
+    assert "find_tables: customers, returns\n" in agent
+    assert "returns" not in single

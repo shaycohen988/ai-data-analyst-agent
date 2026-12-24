@@ -11,6 +11,7 @@ VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:8]
 
 MAX_ROWS = 20
 MAX_CELL = 100
+MAX_NAMES = 300
 
 SQL_RULES = """\
 Rules for SQL:
@@ -84,8 +85,15 @@ def messages(system: str, user: str) -> list[dict]:
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-def question(text: str, found: SearchResponse) -> str:
-    return f"{knowledge(found)}\n\nQuestion: {text}"
+def question(text: str, found: SearchResponse, can_search: bool = False) -> str:
+    """The first message. A list of names helps only a model that can look the tables up."""
+    parts = [knowledge(found)]
+    shown = {table.name for table in found.tables}
+    others = [name for name in found.all_tables if name not in shown]
+    if can_search and others:
+        names = ", ".join(others[:MAX_NAMES]) + (" and more" if len(others) > MAX_NAMES else "")
+        parts.append(f"Other tables. Their columns are shown by find_tables: {names}")
+    return "\n\n".join([*parts, f"Question: {text}"])
 
 
 def knowledge(found: SearchResponse) -> str:

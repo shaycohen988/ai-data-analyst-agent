@@ -25,14 +25,16 @@ from services.retrieval.text import keyword_query, normalize, trigram_query
 CANDIDATES = 200
 MIN_SIMILARITY = 0.4
 ABOUT_WEIGHT = 0.3  # A word in a description counts less than one in a name.
+SMALL = 5  # With so few tables, choosing can only go wrong. Every search returns them all.
 
 By = Literal["both", "words", "meaning"]
 
 
 class Index:
-    def __init__(self, path: Path, embedder: Embedder):
+    def __init__(self, path: Path, embedder: Embedder, small: int = SMALL):
         self.uri = f"{path.resolve().as_uri()}?mode=ro"
         self.embedder = embedder
+        self.small = small
         with self._connect() as db:
             (model,) = db.execute("SELECT model FROM embedding").fetchone()
             if model != embedder.name:
@@ -57,6 +59,8 @@ class Index:
     def search(
         self, query: str, tables: int = 4, definitions: int = 5, by: By = "both"
     ) -> SearchResponse:
+        if tables and self.table_count <= self.small:
+            tables, by = self.table_count, "both"
         with self._connect() as db:
             by_words = self._by_words(db, query) if by != "meaning" else []
             by_meaning = self._by_meaning(query) if by != "words" else []
@@ -69,6 +73,7 @@ class Index:
             tables=[Table(name=name, schema_text=self.schemas[name]) for name in chosen]
             + [Table(name=n, schema_text=self.schemas[n], linked=True) for n in sorted(linked)],
             definitions=[Definition(id=id_, text=text) for id_, text in notes],
+            all_tables=sorted(self.schemas),
         )
 
     def _definitions(self, db: sqlite3.Connection, query: str) -> list[tuple[int, str]]:

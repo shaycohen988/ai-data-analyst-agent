@@ -7,8 +7,8 @@ from contracts import Message
 
 class SearchRequest(Message):
     query: str = Field(min_length=1, max_length=2_000)
-    tables: int = Field(default=5, ge=0, le=20)
-    definitions: int = Field(default=3, ge=0, le=10)
+    tables: int = Field(default=4, ge=0, le=20)
+    definitions: int = Field(default=5, ge=0, le=10)
 
 
 class Table(Message):
@@ -25,6 +25,7 @@ class Definition(Message):
 class SearchResponse(Message):
     tables: list[Table] = []
     definitions: list[Definition] = []
+    all_tables: list[str] = Field(default=[], description="The name of every table there is")
 
 
 class ValuesRequest(Message):

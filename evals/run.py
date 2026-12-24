@@ -83,7 +83,7 @@ def main() -> None:
                 system=args.system,
                 settings=Settings(
                     temperature=args.temperature,
-                    definitions=0 if args.context == "no-definitions" else 3,
+                    **({"definitions": 0} if args.context == "no-definitions" else {}),
                     context=_perfect_context(index, question) if index else None,
                     write_text=False,  # Only the query is graded.
                 ),

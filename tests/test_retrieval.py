@@ -10,8 +10,27 @@ from services.retrieval.embed import BgeSmall
 from services.retrieval.index import Index
 
 
-def test_finds_tables_and_follows_foreign_keys(index):
-    found = index.search("Which product category sells best?", tables=1)
+@pytest.fixture
+def choosy(built, embedder) -> Index:
+    """Chooses tables although the shop has only five."""
+    return Index(built / "index.db", embedder, small=0)
+
+
+def test_a_small_database_is_shown_in_full(index):
+    for question in ("Who is Batman?", "Which product category sells best?"):
+        tables = index.search(question, tables=1).tables
+        assert len(tables) == 5
+        assert not any(table.linked for table in tables)
+    assert index.search("customers", tables=0).tables == []
+
+
+def test_every_answer_lists_the_names_of_all_tables(choosy):
+    found = choosy.search("customers", tables=1)
+    assert found.all_tables == ["customers", "order_items", "orders", "products", "returns"]
+
+
+def test_finds_tables_and_follows_foreign_keys(choosy):
+    found = choosy.search("Which product category sells best?", tables=1)
     assert [(t.name, t.linked) for t in found.tables] == [
         ("products", False),
         ("order_items", True),
@@ -29,11 +48,11 @@ def test_finds_the_business_definition(index):
     assert found.definitions[0].text == "active customer refers to customers.status = 'A'"
 
 
-def test_each_way_of_searching_has_its_own_places(index):
+def test_each_way_of_searching_has_its_own_places(choosy):
     question = "patrons with an order"  # Only the vectors know the word "patrons".
 
     def found(by: str, count: int) -> list[str]:
-        tables = index.search(question, tables=count, by=by).tables
+        tables = choosy.search(question, tables=count, by=by).tables
         return [table.name for table in tables if not table.linked]
 
     assert "customers" not in found("words", 2)
@@ -46,14 +65,14 @@ def test_each_way_of_searching_has_its_own_places(index):
 
 
 @pytest.mark.parametrize("question", ["what is the", "patrons", "?"])
-def test_meaning_fills_the_places_that_words_leave_empty(index, question):
-    assert index.search(question, tables=2, by="words").tables == []
-    found = index.search(question, tables=2).tables
+def test_meaning_fills_the_places_that_words_leave_empty(choosy, question):
+    assert choosy.search(question, tables=2, by="words").tables == []
+    found = choosy.search(question, tables=2).tables
     assert len([table for table in found if not table.linked]) == 2
 
 
-def test_descriptions_can_be_searched_but_guessed_words_are_not_shown(index):
-    found = index.search("complaints", tables=1, by="words").tables  # One of its `other_words`.
+def test_descriptions_can_be_searched_but_guessed_words_are_not_shown(choosy):
+    found = choosy.search("complaints", tables=1, by="words").tables  # One of its `other_words`.
     assert found[0].name == "returns"
     assert "One row per order that a customer sent back" in found[0].schema_text
     assert "complaints" not in found[0].schema_text

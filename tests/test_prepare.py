@@ -40,7 +40,7 @@ def run(tmp_path, monkeypatch, embedder):
         options += [f"--texts={tmp_path / 'descriptions.json'}", "--no-model"]
         monkeypatch.setattr(sys, "argv", ["prepare", "clinic", *options])
         prepare.main()
-        return Warehouse(warehouse), Index(index, embedder)
+        return Warehouse(warehouse), Index(index, embedder, small=0)
 
     return run
 
