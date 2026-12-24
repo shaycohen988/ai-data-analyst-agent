@@ -10,7 +10,6 @@ dependencies = []
 sql = ["fastapi", "uvicorn", "sqlglot"]
 retrieval = ["fastapi", "uvicorn"]
 agent = ["fastapi", "uvicorn", "httpx2", "openai"]
-mcp_server = ["mcp", "httpx2"]
 jobs = ["httpx2"]
 evals = ["httpx2", "sqlglot", "pydantic"]
 dev = [
@@ -19,7 +18,6 @@ dev = [
     { include-group = "sql" },
     { include-group = "retrieval" },
     { include-group = "agent" },
-    { include-group = "mcp_server" },
     { include-group = "jobs" },
     { include-group = "evals" },
 ]

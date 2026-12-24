@@ -127,8 +127,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>MCP</td>
-<td><strong>For other apps only.</strong> Our agent uses plain HTTP</td>
-<td>We own both ends, so MCP between them would add a layer and gain nothing</td>
+<td><strong>Not used</strong></td>
+<td>Our agent uses plain HTTP. We own both ends, so MCP between them would add a layer and gain nothing</td>
 </tr>
 <tr>
 <td>Order of work</td>
@@ -150,7 +150,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <rect class="box" x="119" y="240" width="95" height="82"/><text class="t" x="128" y="261">SQL</text><text x="128" y="279">/run</text><text x="128" y="296">hard checks</text>
 <path class="w" d="M61 322V364" marker-end="url(#c)"/><text x="68" y="347">uses</text><path class="w" d="M166 322V364" marker-end="url(#c)"/><text x="173" y="347">reads</text><rect class="box" x="14" y="366" width="95" height="44"/><text x="20" y="384">index.db</text><text x="20" y="401">memory.db</text>
 <rect class="box" x="119" y="366" width="95" height="44"/><text x="125" y="384">warehouse.db</text><text x="125" y="401">read-only</text>
-<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Build jobs</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">Build jobs create index.db and warehouse.db. memory.db is planned for M8. The optional MCP server is not shown.</figcaption></figure><div>
+<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Build jobs</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">Build jobs create index.db and warehouse.db. memory.db is planned for M8.</figcaption></figure><div>
 
 <p><strong>One request.</strong> The page sends <code>POST /ask</code>. The agent service asks Retrieval for tables and definitions, then alternates between the model and the tools. Every step appears on the page as it happens. The last event carries the answer, chart, rows, SQL and sources. The laptop runs a single model, so requests are handled one at a time.</p>
 <ul>
@@ -193,7 +193,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p><strong>MCP server (optional).</strong> A thin adapter that lets other AI apps, such as Claude Desktop or VS Code, use the same warehouse. It exposes <code>search_knowledge</code>, <code>lookup_values</code> and <code>run_query</code>, and calls the same two services over HTTP. The safety checks still apply, because they live in the SQL service. <code>submit</code>, <code>make_plan</code>, <code>make_chart</code>, <code>finish</code> and <code>decline</code> stay private, because they control our own agent's loop.</p>
 <p><strong>What the split costs.</strong> More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.</p>
 </div></section>
 
@@ -676,11 +675,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Small enough to read and test in full</td>
 </tr>
 <tr>
-<td>Access for other apps</td>
-<td><strong>MCP Python SDK</strong>, optional</td>
-<td>A standard way to share the three read-only tools</td>
-</tr>
-<tr>
 <td>SQL checks</td>
 <td><strong>sqlglot</strong>, plus SQLite's own compiler</td>
 <td>One parses the statement type, the other checks names</td>
@@ -778,7 +772,6 @@ services/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
     warehouse.py       read-only connection, allow-list, limits
-  mcp_server/          three read-only tools for other AI apps
 jobs/                  build the warehouse and the index
 evals/                 dataset, run, faults, grade, report
 sample/                small shop database for the quick start
@@ -836,12 +829,6 @@ docker compose up        # starts with the sample database
 <td><strong>M4</strong> Investigations</td>
 <td>Plan, chart and finish tools</td>
 <td>An investigation runs end to end with a scripted model</td>
-<td>Built</td>
-</tr>
-<tr>
-<td><strong>M5</strong> MCP server (optional)</td>
-<td>Three read-only tools for other apps</td>
-<td>An MCP client can query the warehouse, and a write is refused</td>
 <td>Built</td>
 </tr>
 <tr>
@@ -950,7 +937,7 @@ docker compose up        # starts with the sample database
 </tr>
 <tr>
 <td>Do you use MCP?</td>
-<td>Not inside. I own both ends, so plain HTTP is enough. I expose the read-only tools through MCP so other apps can use them, with the same checks</td>
+<td>No. I own both ends, so plain HTTP is enough. The three read-only tools could be offered through MCP later, with the same checks, because those live in the SQL service</td>
 </tr>
 <tr>
 <td>Why not several agents?</td>

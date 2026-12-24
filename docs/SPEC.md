@@ -1,6 +1,6 @@
 # AI data analyst agent: spec and architecture
 
-Status, 2026-12-24: milestones M1 to M5 are built, and the app runs with Qwen3.5-4B on the laptop. It has not been evaluated yet, so there are no accuracy results.
+Status, 2026-12-24: milestones M1 to M4 are built, and the app runs with Qwen3.5-4B on the laptop. It has not been evaluated yet, so there are no accuracy results.
 
 ## Summary
 
@@ -53,7 +53,7 @@ The model's steps are scripted by hand to show the design, because no model has 
 | Retrieval | **Keyword search first.** Add embeddings only if they find more | Keyword search already does well in my test |
 | Model | **Start with Qwen3.5-4B.** Choose between 4B and 9B on the dev questions | Published tool-use scores disagree on which is better |
 | Services | **Three of our own** (Agent, Retrieval, SQL) plus the model server | Each owns its own data, and only one can open the database |
-| MCP | **For other apps only.** Our agent uses plain HTTP | We own both ends, so MCP between them would add a layer and gain nothing |
+| MCP | **Not used** | Our agent uses plain HTTP. We own both ends, so MCP between them would add a layer and gain nothing |
 | Order of work | **Build first, evaluate after** | The model check comes once the code is ready. The risk is stated under Milestones |
 
 **Not included:** changing data, databases other than SQLite, multi-turn conversation, user accounts, multiple agents, and fine-tuning.
@@ -90,8 +90,6 @@ The model's steps are scripted by hand to show the design, because no model has 
 - **Split by data and security, not by function.** Answers, charts and traces stay in the agent service, because they own nothing separate.
 - **The hard checks live with the database.** The SQL service refuses anything that is not a single, compiling, read-only `SELECT`, whoever asks.
 - **Direct calls, private network.** Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.
-
-**MCP server (optional).** A thin adapter that lets other AI apps, such as Claude Desktop or VS Code, use the same warehouse. It exposes `search_knowledge`, `lookup_values` and `run_query`, and calls the same two services over HTTP. The safety checks still apply, because they live in the SQL service. `submit`, `make_plan`, `make_chart`, `finish` and `decline` stay private, because they control our own agent's loop.
 
 **What the split costs.** More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.
 
@@ -293,7 +291,6 @@ Removing a database creates unanswerable questions with known answers at no labe
 | Model | **Qwen3.5** 4B (2.74 GB) or 9B (5.68 GB) | Apache 2.0, and small enough for this laptop |
 | Model client | **OpenAI Python SDK** | A different server or a cloud model is a configuration change |
 | Agent loop | **Plain Python**, no framework | Small enough to read and test in full |
-| Access for other apps | **MCP Python SDK**, optional | A standard way to share the three read-only tools |
 | SQL checks | **sqlglot**, plus SQLite's own compiler | One parses the statement type, the other checks names |
 | Database and search | **SQLite** and its full-text search (FTS5) | The benchmark is SQLite. No servers to run |
 | Web page and charts | One static page, server-sent events, **Vega-Lite** | Shows each step live. Charts are described as data, not code |
@@ -340,7 +337,6 @@ services/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
     warehouse.py       read-only connection, allow-list, limits
-  mcp_server/          three read-only tools for other AI apps
 jobs/                  build the warehouse and the index
 evals/                 dataset, run, faults, grade, report
 sample/                small shop database for the quick start
@@ -376,7 +372,6 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | **M2** Baselines | Systems A and B, web page with charts, quick start | One command starts everything, and both pass tests with a scripted model | Built |
 | **M3** Agent | System C for questions | Every rule that code enforces has a passing test | Built |
 | **M4** Investigations | Plan, chart and finish tools | An investigation runs end to end with a scripted model | Built |
-| **M5** MCP server (optional) | Three read-only tools for other apps | An MCP client can query the warehouse, and a write is refused | Built |
 | **M6** Evaluation | Model running on this laptop, reliability suite, 30 investigations, E1 to E6 | Speed and tool use are measured first, then results are reported on dev and test | Next |
 | **M7** Evidence | Failure analysis, README with results, recorded demo | Results are final, and a stranger can run the quick start | |
 | **M8** Memory (optional) | Saved facts, 20 question pairs | E7 is reported | |
@@ -414,7 +409,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | How do you know an answer is right? | Reference answers for 496 questions, three outcomes instead of one score, and 50 failures read by hand |
 | What stops it from doing damage? | One service owns the database, opens it read-only, and refuses anything but a single `SELECT` |
 | Why no LangChain or vector database? | The loop is small, and keyword search with foreign keys already finds all tables for 95% of questions. Embeddings get a fair test in E3 |
-| Do you use MCP? | Not inside. I own both ends, so plain HTTP is enough. I expose the read-only tools through MCP so other apps can use them, with the same checks |
+| Do you use MCP? | No. I own both ends, so plain HTTP is enough. The three read-only tools could be offered through MCP later, with the same checks, because those live in the SQL service |
 | Why not several agents? | Each role adds a slow model call. I would add one only if the failure analysis pointed to it |
 | What would you change at scale? | Swap one service at a time: a real warehouse, a GPU model server, and more agent copies |
 

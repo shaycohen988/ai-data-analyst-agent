@@ -77,17 +77,6 @@ services:
       sql: { condition: service_healthy }
       retrieval: { condition: service_healthy }
 
-  # Optional: docker compose --profile mcp up
-  mcp:
-    <<: *locked-down
-    profiles: [mcp]
-    build: { context: ., target: service, args: { SERVICE: mcp_server } }
-    ports: ["127.0.0.1:${MCP_PORT:-8301}:8000"]
-    networks: [private, public]
-    depends_on:
-      sql: { condition: service_healthy }
-      retrieval: { condition: service_healthy }
-
 networks:
   private: { internal: true } # No way out to the internet.
   public:
