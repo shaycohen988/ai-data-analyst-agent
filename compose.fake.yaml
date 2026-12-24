@@ -1,0 +1,16 @@
+# Replaces the model with fixed replies to the example questions of the sample shop. For checking
+# the page and the containers without a model:
+#
+#   docker compose --env-file .env.example -f compose.yaml -f compose.fake.yaml up --build
+
+services:
+  fake-model:
+    build: { context: ., target: fake-model }
+    networks: [private]
+
+  agent:
+    environment:
+      MODEL_URL: http://fake-model:8000/v1
+      MODEL_NAME: scripted replies, not a real model
+    depends_on:
+      fake-model: { condition: service_started }

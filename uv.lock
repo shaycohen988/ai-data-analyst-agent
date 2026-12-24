@@ -33,7 +33,7 @@ evals = [
 jobs = [
     { name = "httpx2" },
 ]
-mcp = [
+mcp-server = [
     { name = "httpx2" },
     { name = "mcp" },
 ]
@@ -73,7 +73,7 @@ evals = [
     { name = "sqlglot" },
 ]
 jobs = [{ name = "httpx2" }]
-mcp = [
+mcp-server = [
     { name = "httpx2" },
     { name = "mcp" },
 ]

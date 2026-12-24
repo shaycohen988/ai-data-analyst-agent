@@ -5,6 +5,8 @@ import sqlite3
 import pytest
 
 from evals.grade import Grader
+from evals.report import render
+from evals.statistics import interval, mcnemar
 
 
 @pytest.fixture
@@ -40,3 +42,41 @@ def test_grading_rule(grader, sql, outcome):
 def test_broken_reference_stops_the_run(grader):
     with pytest.raises(sqlite3.Error):
         grader.grade("SELECT 1", "SELECT nope FROM t")
+
+
+def test_interval_matches_published_values():
+    low, high = interval(45, 100)
+    assert (round(low, 3), round(high, 3)) == (0.356, 0.548)
+    assert interval(0, 10)[0] == pytest.approx(0, abs=1e-9)
+
+
+def test_mcnemar_matches_a_sign_test_done_by_hand():
+    assert mcnemar(0, 5) == pytest.approx(2 / 32)
+    assert mcnemar(3, 3) == 1
+    assert mcnemar(0, 0) == 1
+
+
+def record(id_, outcome, attempt=0):
+    usage = {"model_calls": 1, "prompt_tokens": 10, "completion_tokens": 5}
+    return {
+        "id": id_,
+        "attempt": attempt,
+        "outcome": outcome,
+        "elapsed_ms": 1000,
+        "usage": usage,
+        "invalid_calls": 0,
+    }
+
+
+def test_report_compares_runs_question_by_question():
+    first = [record("1", "correct"), record("2", "wrong"), record("3", "no answer")]
+    second = [record("1", "correct"), record("2", "correct"), record("3", "correct")]
+    report = render({"a": first, "b": second})
+    assert "| a | 3 | 33.3% |" in report
+    assert "| a vs b | 0 | 2 | 0.500 (inconclusive) |" in report
+
+
+def test_report_counts_only_questions_that_are_always_right():
+    records = [record("1", "correct"), record("1", "wrong", 1), record("2", "correct")]
+    records.append(record("2", "correct", 1))
+    assert "| a | 50.0% |" in render({"a": records})

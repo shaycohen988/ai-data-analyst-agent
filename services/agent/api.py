@@ -1,17 +1,21 @@
 """Agent service: answers one request at a time, and streams every step."""
 
+import asyncio
 import json
 import logging
 import os
-import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import aclosing
 from pathlib import Path
 
 import httpx2
 import openai
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from contracts.agent import AnswerEvent, AskRequest, Info, StepEvent
 from services.agent import prompts
@@ -59,6 +63,9 @@ def answer(
             except StopIteration as finished:
                 final = finished.value
                 break
+    except GeneratorExit:
+        trace.write("cancelled")
+        raise
     except tuple(FAILURES) as error:
         trace.write("error", error=repr(error))
         final = run.failed(FAILURES[type(error)])
@@ -71,10 +78,18 @@ def answer(
     yield AnswerEvent(answer=final)
 
 
+class ClosingResponse(StreamingResponse):
+    """Ends the run as soon as the user leaves. Without this, an abandoned run keeps the lock."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async with aclosing(self.body_iterator):
+            await super().__call__(scope, receive, send)
+
+
 def create_app(clients: Clients, traces: Path, dataset: str) -> FastAPI:
     app = FastAPI(title="Agent service")
     traces.mkdir(parents=True, exist_ok=True)
-    one_at_a_time = threading.Lock()  # The laptop runs a single model.
+    one_at_a_time = asyncio.Lock()  # The laptop runs a single model.
 
     @app.get("/", include_in_schema=False)
     def page() -> FileResponse:
@@ -89,41 +104,48 @@ def create_app(clients: Clients, traces: Path, dataset: str) -> FastAPI:
         return Info(model=clients.model.name, dataset=dataset, prompt_version=prompts.VERSION)
 
     @app.post("/ask")
-    def ask(request: AskRequest) -> StreamingResponse:
-        def stream() -> Iterator[str]:
-            with one_at_a_time:
-                for event in answer(request, clients, traces):
-                    yield f"event: {event.type}\ndata: {event.model_dump_json()}\n\n"
+    async def ask(request: AskRequest) -> StreamingResponse:
+        async def stream() -> AsyncIterator[str]:
+            async with one_at_a_time:
+                events = answer(request, clients, traces)
+                try:
+                    while event := await run_in_threadpool(next, events, None):
+                        yield f"event: {event.type}\ndata: {event.model_dump_json()}\n\n"
+                finally:
+                    events.close()
 
-        return StreamingResponse(stream(), media_type="text/event-stream")
+        return ClosingResponse(stream(), media_type="text/event-stream")
 
     return app
 
 
 def app() -> FastAPI:
     env = os.environ
-    return create_app(
-        Clients(
-            retrieval=RetrievalClient(
-                httpx2.Client(
-                    base_url=env.get("RETRIEVAL_URL", "http://retrieval:8000"), timeout=10
-                )
+
+    def http(address: str, seconds: float) -> httpx2.Client:
+        return httpx2.Client(base_url=address, timeout=httpx2.Timeout(seconds, connect=2))
+
+    clients = Clients(
+        retrieval=RetrievalClient(http(env.get("RETRIEVAL_URL", "http://retrieval:8000"), 10)),
+        # Longer than the 10-second limit of the SQL service, which answers in any case.
+        sql=SqlClient(http(env.get("SQL_URL", "http://sql:8000"), 15)),
+        model=ModelClient(
+            openai.OpenAI(
+                base_url=env["MODEL_URL"],
+                api_key=env.get("MODEL_API_KEY") or "none",
+                timeout=httpx2.Timeout(float(env.get("MODEL_TIMEOUT_SECONDS") or 300), connect=5),
+                max_retries=1,
             ),
-            # Longer than the 10-second limit of the SQL service, which answers in any case.
-            sql=SqlClient(
-                httpx2.Client(base_url=env.get("SQL_URL", "http://sql:8000"), timeout=15)
-            ),
-            model=ModelClient(
-                openai.OpenAI(
-                    base_url=env["MODEL_URL"],
-                    api_key=env.get("MODEL_API_KEY") or "none",
-                    timeout=float(env.get("MODEL_TIMEOUT_SECONDS") or 300),
-                    max_retries=1,
-                ),
-                name=env["MODEL_NAME"],
-                extra_body=json.loads(env.get("MODEL_EXTRA_BODY") or "{}"),
-            ),
+            name=env["MODEL_NAME"],
+            extra_body=json.loads(env.get("MODEL_EXTRA_BODY") or "{}"),
         ),
+    )
+    service = create_app(
+        clients,
         traces=Path(env.get("TRACES_PATH", "/data/traces")),
         dataset=env.get("DATASET", "sample"),
     )
+    # Stops a web page from reaching this service through a manipulated domain name.
+    hosts = env.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    service.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    return service

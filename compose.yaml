@@ -1,0 +1,98 @@
+name: data-analyst-agent
+
+x-locked-down: &locked-down
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-healthcheck: &healthcheck
+  test:
+    - CMD
+    - python
+    - -c
+    - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2)
+  interval: 5s
+  timeout: 5s
+  retries: 12
+
+services:
+  # Runs once, writes the two database files, and exits.
+  build-data:
+    build: { context: ., target: jobs }
+    command:
+      - python
+      - -m
+      - jobs.build
+      - ${DATASET:-sample}
+      - --if-missing
+      - --input=/input
+      - --warehouse=/warehouse/${DATASET:-sample}/warehouse.db
+      - --index=/index/${DATASET:-sample}/index.db
+    volumes:
+      - ./data/bird/input:/input:ro
+      - warehouse:/warehouse
+      - index:/index
+    network_mode: none
+
+  sql:
+    <<: *locked-down
+    build: { context: ., target: service, args: { SERVICE: sql } }
+    environment:
+      WAREHOUSE_PATH: /warehouse/${DATASET:-sample}/warehouse.db
+    volumes: ["warehouse:/warehouse:ro"]
+    networks: [private]
+    healthcheck: *healthcheck
+    depends_on: { build-data: { condition: service_completed_successfully } }
+
+  retrieval:
+    <<: *locked-down
+    build: { context: ., target: service, args: { SERVICE: retrieval } }
+    environment:
+      INDEX_PATH: /index/${DATASET:-sample}/index.db
+    volumes: ["index:/index:ro"]
+    networks: [private]
+    healthcheck: *healthcheck
+    depends_on: { build-data: { condition: service_completed_successfully } }
+
+  agent:
+    <<: *locked-down
+    build: { context: ., target: service, args: { SERVICE: agent } }
+    environment:
+      DATASET: ${DATASET:-sample}
+      TRACES_PATH: /traces
+      MODEL_URL: ${MODEL_URL:?Copy .env.example to .env first}
+      MODEL_NAME: ${MODEL_NAME:?Copy .env.example to .env first}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_EXTRA_BODY: ${MODEL_EXTRA_BODY:-}
+      MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
+    volumes: ["traces:/traces"]
+    ports: ["127.0.0.1:${PORT:-8300}:8000"]
+    networks: [private, public]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    dns_opt: ["timeout:1", "attempts:1"] # Looking up a stopped service must not take 8 seconds.
+    healthcheck: *healthcheck
+    depends_on:
+      sql: { condition: service_healthy }
+      retrieval: { condition: service_healthy }
+
+  # Optional: docker compose --profile mcp up
+  mcp:
+    <<: *locked-down
+    profiles: [mcp]
+    build: { context: ., target: service, args: { SERVICE: mcp_server } }
+    ports: ["127.0.0.1:${MCP_PORT:-8301}:8000"]
+    networks: [private, public]
+    depends_on:
+      sql: { condition: service_healthy }
+      retrieval: { condition: service_healthy }
+
+networks:
+  private: { internal: true } # No way out to the internet.
+  public:
+
+volumes:
+  warehouse:
+  index:
+  traces:

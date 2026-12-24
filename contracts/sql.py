@@ -2,23 +2,25 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from contracts import Message
 
 Cell = str | int | float | None
 
 
-class RunRequest(BaseModel):
+class RunRequest(Message):
     sql: str = Field(min_length=1, max_length=20_000)
     max_rows: int = Field(default=100, ge=1, le=100)
 
 
-class SqlError(BaseModel):
+class SqlError(Message):
     kind: Literal["not_select", "forbidden", "invalid", "timeout", "runtime"]
     message: str
     suggestion: str | None = None
 
 
-class TextFilter(BaseModel):
+class TextFilter(Message):
     """A condition such as `district.A3 = 'Prague'`, found in the query text."""
 
     table: str
@@ -26,7 +28,7 @@ class TextFilter(BaseModel):
     value: str
 
 
-class RunResponse(BaseModel):
+class RunResponse(Message):
     """Either `error` is set, or the rows are valid."""
 
     error: SqlError | None = None

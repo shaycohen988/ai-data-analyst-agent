@@ -55,6 +55,12 @@ class Index:
             definitions=[Definition(id=id_, text=text) for id_, text in notes],
         )
 
+    def tables(self, names: set[str]) -> list[Table]:
+        """Named tables, for the experiment that skips search."""
+        with self._connect() as db:
+            rows = db.execute("SELECT name, schema_text FROM tables ORDER BY name").fetchall()
+        return [Table(name=n, schema_text=text) for n, text in rows if n.lower() in names]
+
     def values(
         self, text: str, table: str | None = None, column: str | None = None, limit: int = 5
     ) -> ValuesResponse:

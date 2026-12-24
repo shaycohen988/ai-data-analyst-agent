@@ -49,6 +49,15 @@ class Lab:
         self.traces = traces
         self.requests: list[dict] = []  # What the model was asked.
 
+    def clients(self, reply) -> Clients:
+        client = openai.OpenAI(
+            base_url="http://testserver/v1",
+            api_key="none",
+            http_client=TestClient(create_app(reply)),
+            max_retries=0,
+        )
+        return Clients(self.retrieval, self.sql, ModelClient(client, "scripted"))
+
     def ask(self, question: str, replies: list, **options) -> tuple[list[Step], Answer]:
         script = iter(replies)
 
@@ -56,14 +65,8 @@ class Lab:
             self.requests.append(body)
             return next(script)
 
-        client = openai.OpenAI(
-            base_url="http://testserver/v1",
-            api_key="none",
-            http_client=TestClient(create_app(reply)),
-            max_retries=0,
-        )
-        clients = Clients(self.retrieval, self.sql, ModelClient(client, "scripted"))
-        events = list(answer(AskRequest(question=question, **options), clients, self.traces))
+        request = AskRequest(question=question, **options)
+        events = list(answer(request, self.clients(reply), self.traces))
         assert isinstance(events[-1], AnswerEvent)
         assert not list(script), "the run ended before the script did"
         return [event.step for event in events[:-1]], events[-1].answer

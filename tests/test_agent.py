@@ -152,9 +152,8 @@ def test_a_service_gets_one_retry(lab):
         calls.append(request)
         if len(calls) == 1:
             return httpx2.Response(503)
-        return httpx2.Response(
-            200, json=working.post("/run", json=json.loads(request.content)).json()
-        )
+        response = working.post("/run", json=json.loads(request.content))
+        return httpx2.Response(200, json=response.json())
 
     lab.sql = SqlClient(
         httpx2.Client(transport=httpx2.MockTransport(fail_once), base_url="http://sql")
