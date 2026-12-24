@@ -1,0 +1,38 @@
+[project]
+name = "ai-data-analyst-agent"
+version = "0.1.0"
+description = "Answers plain-English questions from a real database, using a small local model."
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+# One group per service, so each container installs only what it needs.
+[dependency-groups]
+sql = ["fastapi", "uvicorn", "sqlglot"]
+retrieval = ["fastapi", "uvicorn"]
+agent = ["fastapi", "uvicorn", "httpx2", "openai"]
+mcp = ["mcp", "httpx2"]
+jobs = ["httpx2"]
+evals = ["httpx2", "sqlglot", "pydantic"]
+dev = [
+    "pytest",
+    "ruff",
+    { include-group = "sql" },
+    { include-group = "retrieval" },
+    { include-group = "agent" },
+    { include-group = "mcp" },
+    { include-group = "jobs" },
+    { include-group = "evals" },
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

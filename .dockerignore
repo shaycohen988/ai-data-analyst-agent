@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!contracts
+!services
+!jobs
+!sample
+!tests/fake_model
+**/__pycache__

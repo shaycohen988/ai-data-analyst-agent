@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI data analyst agent</title>
+<meta name="claude:search" content="Design spec for an AI data analyst agent that answers plain-English questions from a real database using a small local model. Pick a sample request to see its steps, answer and chart. Covers the system overview, services, agent rules, search, charts, evaluation, reliability tests, safety, tech stack, milestones and interview questions. Black, white and mint page. Also known as a text-to-SQL technical design doc.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#f4f4f4);--soft:light-dark(#4a4a4a,#b9b9b9);--line:light-dark(#d0d0d0,#3a3a3a);--field:light-dark(#b8f5d0,#0e2a1a);--fieldink:light-dark(#000,#b8f5d0);--hot:light-dark(#b8f5d0,#b8f5d0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(36px,5vw,52px);line-height:1.05}
+h2{font-size:clamp(28px,3.4vw,38px);margin-bottom:18px}
+h3{font-size:20px;margin:36px 0 10px}
+p,ul,ol{max-width:68ch;margin:0 0 14px}
+ul,ol{padding-left:22px}li{margin-bottom:6px}
+a{color:inherit;text-underline-offset:3px}
+code,pre{font-family:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;font-size:.9em}
+code{overflow-wrap:anywhere}
+pre{margin:0;padding:16px;border:1px solid var(--line);overflow-x:auto;font-size:13.5px;line-height:1.5}
+pre code{overflow-wrap:normal;font-size:inherit}
+.band{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}
+.in{max-width:1160px;margin:auto}
+.field{background:var(--field);color:var(--fieldink)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.hero>div{padding:clamp(28px,4vw,60px) max(4vw,16px)}
+.lede{font-size:19px;line-height:1.5;margin-top:22px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 48px}
+.two>*>h3:first-child{margin-top:0}
+nav{border-block:1px solid var(--line);background:var(--bg)}
+.scroll{overflow-x:auto}
+nav .scroll{display:flex;gap:4px;padding:0 max(5vw,16px)}
+nav a{flex:none;padding:12px 10px;text-decoration:none;font-size:15px}nav a:hover{text-decoration:underline}
+table{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;border-bottom-color:var(--ink)}
+.field table{--line:light-dark(#7fcf9f,#2c5a40);--bg:var(--field)}
+.field th{border-bottom-color:var(--fieldink)}
+figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:8px;max-width:60ch}
+svg{display:block;width:100%;height:auto}
+svg text{fill:currentColor;font:12.5px Inter,system-ui,sans-serif}
+svg .t{font-weight:600;font-size:14px}
+svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.3}
+svg .w{fill:none;stroke:currentColor;stroke-width:1.3}
+.cases{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button{font:600 14px Inter,system-ui,sans-serif;min-height:44px;padding:8px 14px;background:var(--bg);color:var(--ink);border:1.3px solid var(--ink);border-radius:0;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2px}
+.hotbox text{fill:#000}td:first-child code{white-space:nowrap}.pick{font-size:20px;margin:36px 0 0}.cases button{text-align:start;width:100%}
+.steps{list-style:none;padding:0;max-width:none}.steps li{border:1.3px solid var(--line);padding:12px 14px;margin:0 0 10px}.steps .m{border-color:var(--ink)}
+.steps p{margin:0;font-size:15px}.steps .sh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;margin-bottom:4px}.sh strong{font:600 15px ui-monospace,Consolas,monospace}.sh span{font-size:14px;color:var(--soft)}
+.steps pre{padding:10px 12px;margin:6px 0 8px;white-space:pre-wrap;font-size:13px}.bad{font-weight:600;color:light-dark(#b3261e,#ff9a8f)}
+.bars{display:grid;gap:14px;margin:0 0 20px;max-width:820px}.bars div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px}.bars i{grid-column:1/-1;height:16px;background:var(--ink);border-radius:0 4px 4px 0}.bars .hit i{background:light-dark(#1a8f4f,#b8f5d0)}
+.big{font:700 clamp(38px,6vw,64px)/1 "Space Grotesk",sans-serif}.note{font-size:14px;color:var(--soft)}.hero .pick{margin-bottom:12px}
+.ans{background:var(--bg);color:var(--ink);border:1.3px solid var(--ink);padding:16px 18px;margin-top:18px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}.ans p{margin:0;flex:1 1 180px}.ans .big{margin:0;font-size:44px}.ans .bars{flex:1 1 100%;margin:0;gap:10px;font-size:15px}.ans .bars i{background:light-dark(#1a8f4f,#b8f5d0)}
+.cap{font-size:14px;margin-top:10px}figcaption{color:inherit}.code{position:relative;margin:0 0 18px}.code button{position:absolute;right:8px;top:8px}.code pre{padding-right:90px}.field pre,.field .code pre{background:var(--bg);color:var(--ink)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+@media(max-width:820px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:600;white-space:normal}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="hero">
+<div class="field">
+<h1>AI data analyst agent</h1>
+<p class="lede">Ask in plain English. The agent finds the right tables and definitions, writes SQL, runs it on a real database, and returns the answer with a chart and the queries behind it.</p>
+<p>It runs locally on a small model, and it is measured against simpler systems. The research question: when does a task need an agent, and when is a fixed pipeline enough?</p>
+<p><strong>Final draft, 24 December 2026, for a go or no-go decision. Nothing is built yet.</strong> See the <a href="#system">system overview</a> and the <a href="#decisions">decisions</a>.</p>
+<h2 class="pick">Pick a request</h2>
+<div class="cases" role="group" aria-label="Pick a request"></div>
+<div id="answer" aria-live="polite"></div>
+</div>
+<div>
+<h2 class="pick" style="margin-top:0">What the agent does</h2>
+<div id="trace"></div>
+<p class="note">The model’s steps are scripted by hand to show the design, because no model has been run yet. Search results and query results are real outputs from the merged database.</p>
+</div>
+</header>
+
+<nav aria-label="Sections"><div class="scroll"><a href="#decisions">Decisions</a><a href="#system">System overview</a><a href="#agent">Agent</a><a href="#answers">Charts</a><a href="#search">Search</a><a href="#evaluation">Evaluation</a><a href="#reliability">Reliability</a><a href="#safety">Safety</a><a href="#stack">Tech stack</a><a href="#code">Code</a><a href="#milestones">Milestones</a><a href="#interview">Interview</a><a href="#sources">Sources</a></div></nav>
+
+<section class="band" id="decisions"><div class="in">
+<h2>Decisions behind a go</h2>
+<table class="stack">
+<thead>
+<tr>
+<th>Decision</th>
+<th>Recommended</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Main system</td>
+<td><strong>Tool-using agent</strong>, with a single call and a fixed pipeline as baselines</td>
+<td>Shows the agent, and shows whether it is worth its cost</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><strong>Questions, charts and investigations.</strong> Memory last, and only if time allows</td>
+<td>Investigations are what make an agent necessary</td>
+</tr>
+<tr>
+<td>Database</td>
+<td><strong>One warehouse</strong> made of the 11 BIRD databases</td>
+<td>Large enough that search is necessary, and it comes with reference answers</td>
+</tr>
+<tr>
+<td>Retrieval</td>
+<td><strong>Keyword search first.</strong> Add embeddings only if they find more</td>
+<td>Keyword search already does well in my test</td>
+</tr>
+<tr>
+<td>Model</td>
+<td><strong>Start with Qwen3.5-4B.</strong> Choose between 4B and 9B on the dev questions</td>
+<td>Published tool-use scores disagree on which is better</td>
+</tr>
+<tr>
+<td>Services</td>
+<td><strong>Three of our own</strong> (Agent, Retrieval, SQL) plus the model server</td>
+<td>Each owns its own data, and only one can open the database</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Not included:</strong> changing data, databases other than SQLite, multi-turn conversation, user accounts, multiple agents, and fine-tuning.</p>
+</div></section>
+
+<section class="band field" id="system"><div class="in">
+<h2>System overview</h2>
+<div class="two"><figure><svg viewBox="0 0 360 484" style="max-width:560px" role="img" aria-label="System overview: the web page and the evaluation call the Agent service. It calls Retrieval, SQL and the Model server. Only Retrieval opens index.db and memory.db, and only SQL opens warehouse.db. The three services run in Docker Compose; the model server runs directly on Windows."><defs><marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><rect class="box" x="4" y="4" width="220" height="48"/><text class="t" x="13" y="25">Web page</text><text x="13" y="43">answers, charts, live steps</text>
+<rect class="box" x="264" y="4" width="92" height="48"/><text class="t" x="273" y="25">Evaluation</text><text x="273" y="43">same API</text>
+<path class="w" d="M114 52V106" marker-end="url(#c)"/><text x="121" y="74">POST /ask</text><path class="w" d="M310 52V80H196V106" marker-end="url(#c)"/><text x="4" y="82">Docker Compose</text><rect class="w" x="4" y="88" width="220" height="392" stroke-dasharray="5 4"/><g class="hotbox"><rect class="box" x="14" y="108" width="200" height="80" style="fill:var(--hot)"/><text class="t" x="23" y="129">Agent service</text><text x="23" y="147">loop, rules, answers</text><text x="23" y="164">charts, traces</text>
+</g><path class="w" d="M214 148H262" marker-end="url(#c)"/><text x="229" y="141">chat</text><rect class="box" x="264" y="108" width="92" height="80"/><text class="t" x="273" y="129">Model</text><text x="273" y="147">llama.cpp</text><text x="273" y="164">on Windows</text>
+<path class="w" d="M61 188V238" marker-end="url(#c)"/><text x="68" y="218">search</text><path class="w" d="M166 188V238" marker-end="url(#c)"/><text x="173" y="218">SQL</text><rect class="box" x="14" y="240" width="95" height="82"/><text class="t" x="23" y="261">Retrieval</text><text x="23" y="279">/search</text><text x="23" y="296">/values</text><text x="23" y="313">/facts</text>
+<rect class="box" x="119" y="240" width="95" height="82"/><text class="t" x="128" y="261">SQL</text><text x="128" y="279">/run</text><text x="128" y="296">hard checks</text>
+<path class="w" d="M61 322V364" marker-end="url(#c)"/><text x="68" y="347">uses</text><path class="w" d="M166 322V364" marker-end="url(#c)"/><text x="173" y="347">reads</text><rect class="box" x="14" y="366" width="95" height="44"/><text x="20" y="384">index.db</text><text x="20" y="401">memory.db</text>
+<rect class="box" x="119" y="366" width="95" height="44"/><text x="125" y="384">warehouse.db</text><text x="125" y="401">read-only</text>
+<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Build jobs</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">Build jobs create index.db and warehouse.db. memory.db fills as the agent works.</figcaption></figure><div>
+
+<p><strong>One request.</strong> The page sends <code>POST /ask</code>. The agent service asks Retrieval for tables and definitions, then alternates between the model and the tools. Every step appears on the page as it happens. The last event carries the answer, chart, rows, SQL and sources. The laptop runs a single model, so requests are handled one at a time.</p>
+<ul>
+<li><strong>Split by data and security, not by function.</strong> Answers, charts and traces stay in the agent service, because they own nothing separate.</li>
+<li><strong>The hard checks live with the database.</strong> The SQL service refuses anything that is not a single, compiling, read-only <code>SELECT</code>, whoever asks.</li>
+<li><strong>Direct calls, private network.</strong> Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.</li>
+</ul></div></div><div style="height:28px"></div><table class="stack">
+<thead>
+<tr>
+<th>Service</th>
+<th>API</th>
+<th>Owns</th>
+<th>Why it is separate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent</td>
+<td><code>POST /ask</code>, web page</td>
+<td>Traces</td>
+<td>Changes most often. Keeps nothing between requests, so more copies can run</td>
+</tr>
+<tr>
+<td>Retrieval</td>
+<td><code>/search</code>, <code>/values</code>, <code>/facts</code></td>
+<td><code>index.db</code>, <code>memory.db</code></td>
+<td>Holds everything the agent knows. Embeddings would be added only here</td>
+</tr>
+<tr>
+<td>SQL</td>
+<td><code>/run</code></td>
+<td><code>warehouse.db</code></td>
+<td>Security. It is the only service that can open the database, so its checks cannot be bypassed</td>
+</tr>
+<tr>
+<td>Model</td>
+<td>OpenAI-compatible chat API</td>
+<td>Model file</td>
+<td>Needs the graphics chip. Existing software: llama.cpp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What the split costs.</strong> More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.</p>
+</div></section>
+
+<section class="band" id="agent"><div class="in">
+<h2>Agent flow: the model chooses the route, code decides what is allowed</h2>
+<div class="two"><figure><svg viewBox="0 0 360 478" style="max-width:520px" role="img" aria-label="Agent flow: a request goes to search, then to the agent, which calls tools in a loop. Submitted SQL passes a gate, runs read-only on the warehouse, and becomes an answer. Rejected SQL goes back to the agent."><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><text x="12" y="14">Question or investigation</text><path class="w" d="M97 20V40" marker-end="url(#a)"/><rect class="box" x="12" y="42" width="170" height="46"/><text class="t" x="21" y="63">Search</text><text x="21" y="81">code</text>
+<path class="w" d="M182 65H230" marker-end="url(#a)"/><text x="190" y="59">reads</text><rect class="box" x="232" y="42" width="120" height="46"/><text class="t" x="241" y="63">Knowledge</text><text x="241" y="81">index, memory</text>
+<path class="w" d="M97 88V132" marker-end="url(#a)"/><text x="105" y="114">tables, definitions</text><g class="hotbox"><rect class="box" x="12" y="134" width="170" height="76" style="fill:var(--hot)"/><text class="t" x="21" y="155">Agent</text><text x="21" y="173">model picks each step</text><text x="21" y="190">8 or 20 steps at most</text>
+</g><path class="w" d="M182 152H230" marker-end="url(#a)"/><text x="190" y="146">calls</text><path class="w" d="M232 174H184" marker-end="url(#a)"/><text x="192" y="188">result</text><rect class="box" x="232" y="134" width="120" height="62"/><text class="t" x="241" y="155">Tools</text><text x="241" y="173">search, look up,</text><text x="241" y="190">query, chart</text>
+<path class="w" d="M320 134V90" marker-end="url(#a)"/><text x="313" y="116" text-anchor="end">reads</text><path class="w" d="M336 196V340" marker-end="url(#a)"/><text x="329" y="310" text-anchor="end">reads</text><path class="w" d="M97 210V240" marker-end="url(#a)"/><text x="89" y="229" text-anchor="end">submit</text><path class="w" d="M182 262H208V202H184" marker-end="url(#a)"/><text x="215" y="238">rejected, why</text><rect class="box" x="12" y="242" width="170" height="62"/><text class="t" x="21" y="263">Gate</text><text x="21" y="281">one SELECT, compiles,</text><text x="21" y="298">values exist</text>
+<path class="w" d="M97 304V340" marker-end="url(#a)"/><text x="89" y="326" text-anchor="end">passes</text><rect class="box" x="12" y="342" width="170" height="46"/><text class="t" x="21" y="363">Run query</text><text x="21" y="381">read-only, 10 s limit</text>
+<path class="w" d="M182 365H230" marker-end="url(#a)"/><text x="190" y="359">reads</text><rect class="box" x="232" y="342" width="120" height="46"/><text class="t" x="241" y="363">Warehouse</text><text x="241" y="381">76 tables</text>
+<path class="w" d="M97 388V424" marker-end="url(#a)"/><text x="89" y="410" text-anchor="end">rows</text><rect class="box" x="12" y="426" width="170" height="46"/><text class="t" x="21" y="447">Answer</text><text x="21" y="465">text, chart, SQL</text>
+</svg></figure><div>
+
+<table class="stack">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Used in</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search_knowledge</code></td>
+<td>Both</td>
+<td>More tables and definitions</td>
+</tr>
+<tr>
+<td><code>lookup_values</code></td>
+<td>Both</td>
+<td>Closest stored values and their columns</td>
+</tr>
+<tr>
+<td><code>run_query</code></td>
+<td>Both</td>
+<td>First rows, or the exact error with a suggested name</td>
+</tr>
+<tr>
+<td><code>decline</code></td>
+<td>Both</td>
+<td>Ends with an explanation</td>
+</tr>
+<tr>
+<td><code>submit</code></td>
+<td>Questions</td>
+<td>Accepted, or rejected with the reason</td>
+</tr>
+<tr>
+<td><code>make_plan</code></td>
+<td>Investigations</td>
+<td>The plan, which stays visible and can be revised</td>
+</tr>
+<tr>
+<td><code>make_chart</code></td>
+<td>Investigations</td>
+<td>Accepted, or the reason the chart does not fit the data</td>
+</tr>
+<tr>
+<td><code>finish</code></td>
+<td>Investigations</td>
+<td>Accepted, or the claims that lack support</td>
+</tr>
+</tbody>
+</table>
+<p>A question uses 5 tools and an investigation 7, because small models choose worse from long lists. The user picks the mode on the page.</p>
+</div></div><h3>Rules that code enforces</h3>
+<table class="stack">
+<thead>
+<tr>
+<th>Rule</th>
+<th>Prevents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every final query passes the gate</td>
+<td>Unchecked answers</td>
+</tr>
+<tr>
+<td>At most 8 steps for a question, 20 for an investigation</td>
+<td>Endless loops</td>
+</tr>
+<tr>
+<td>A repeated call gets one warning, then the run ends</td>
+<td>Getting stuck</td>
+</tr>
+<tr>
+<td>Tool arguments are validated</td>
+<td>Malformed calls crashing the run</td>
+</tr>
+<tr>
+<td>Read-only database with an allow-list</td>
+<td>Changed or leaked data</td>
+</tr>
+<tr>
+<td>10 seconds and 100 rows per query</td>
+<td>Runaway queries</td>
+</tr>
+<tr>
+<td>Every claim in an investigation names the query behind it</td>
+<td>Unsupported conclusions</td>
+</tr>
+<tr>
+<td>Every step is recorded</td>
+<td>Failures nobody can explain</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning.</p>
+<p><strong>Text in the database is untrusted.</strong> A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.</p>
+</div></section>
+
+<section class="band field" id="answers"><div class="in">
+<h2>Answers and charts</h2>
+<p>Each request ends as <strong>answered</strong>, <strong>declined</strong> (the data cannot answer it) or <strong>failed</strong> (no reliable query was found). A failure is stated plainly and never hidden behind a guess.</p>
+<p><strong>Invented numbers are caught.</strong> The table and chart come directly from the database. The model writes only the text, and code checks that every number in it appears in a query result. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.</p>
+<p><strong>Code picks the chart</strong> from the shape of the result:</p>
+<table class="stack">
+<thead>
+<tr>
+<th>Result</th>
+<th>Shown as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One number</td>
+<td>Large number</td>
+</tr>
+<tr>
+<td>Category and number</td>
+<td>Bar chart</td>
+</tr>
+<tr>
+<td>Date and number</td>
+<td>Line chart</td>
+</tr>
+<tr>
+<td>Two numbers per row</td>
+<td>Scatter plot</td>
+</tr>
+<tr>
+<td>Anything else, or more than 20 categories</td>
+<td>Table only</td>
+</tr>
+</tbody>
+</table>
+<p>In an investigation the agent chooses the chart type and columns with <code>make_chart</code>, and code checks the choice. The model never writes chart code. The browser draws charts with Vega-Lite, and the table and SQL stay visible below.</p>
+<p>Charts matter most in investigations. Of the 496 usable reference results, 334 have a single row and 123 have 2 to 50 rows.</p>
+</div></section>
+
+<section class="band" id="search"><div class="in">
+<h2>Search supplies what the question leaves out</h2>
+<p>This is the RAG part. The question does not say which tables exist, what the business terms mean, or how values are spelled.</p>
+<table class="stack">
+<thead>
+<tr>
+<th>Index</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tables</td>
+<td>76 tables: names, columns, keys and column descriptions</td>
+</tr>
+<tr>
+<td>Definitions</td>
+<td>495 business notes, such as "issuance after transaction means <code>'POPLATEK PO OBRATU'</code>"</td>
+</tr>
+<tr>
+<td>Values</td>
+<td>About 435,000 distinct text values from 297 columns</td>
+</tr>
+</tbody>
+</table>
+<p>The full schema is about 76,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.</p>
+<p><strong>Following foreign keys finds the missing join tables.</strong> Share of the 498 questions where every needed table was found:</p>
+<div class="bars"><div class=""><span>Best 5 tables by keyword, 5,000 characters of schema</span><strong>68.1%</strong><i style="width:68.1%"></i></div><div class=""><span>Best 10 tables by keyword, 9,400 characters</span><strong>79.9%</strong><i style="width:79.9%"></i></div><div class="hit"><span>Best 5 tables, plus tables linked by foreign key, 10,500 characters</span><strong>95.0%</strong><i style="width:95.0%"></i></div></div>
+<p>The right definition is among the best 3 results for 94.8% of questions. Tables and definition are both found on the first search for about 90%.</p>
+<p>These figures use table and column names only, and cover all 498 questions, including the test set. Final settings will be chosen on dev, where the same method finds all tables for 91.9% and the definition for 93.8%.</p>
+<p><strong>Memory</strong> saves facts learned from past work, such as "East Bohemia is stored as <code>east Bohemia</code>".</p>
+<ul>
+<li>Code writes a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.</li>
+<li>The page shows which facts were used, and the user can delete them.</li>
+<li>Memory is off in every experiment except E7, so that questions do not influence each other.</li>
+</ul>
+</div></section>
+
+<section class="band field" id="evaluation"><div class="in">
+<h2>Evaluation: is the agent worth it?</h2>
+<table class="stack">
+<thead>
+<tr>
+<th>Step</th>
+<th>A: single call</th>
+<th>B: fixed pipeline</th>
+<th>C: agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First search</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Check, trial run, repair</td>
+<td>No</td>
+<td>Always, up to 2 repairs</td>
+<td>When the model chooses</td>
+</tr>
+<tr>
+<td>Value lookup</td>
+<td>No</td>
+<td>Always, by code</td>
+<td>When the model chooses</td>
+</tr>
+<tr>
+<td>Search again</td>
+<td>No</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Final gate</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>B and C have the same information available. So A against B shows what feedback is worth, and <strong>B against C shows what autonomy is worth</strong>.</p>
+<p><strong>My expectation:</strong> B holds up on single questions, because a fixed order suits small models. C wins on investigations, because the path depends on the results. Either outcome answers the research question.</p>
+<h3>Data</h3>
+<ul>
+<li><strong>Questions:</strong> 498 from the corrected release of BIRD Mini-Dev (Arcwise-Plat). An audit found annotation errors in 52.8% of the first release, and these are the auditors' corrections. The 2026 official release is too hard to be useful here: a 35B model scores 21.2%.</li>
+<li><strong>Database:</strong> I merged all 11 BIRD databases into one 1.1 GB file to test the idea. 496 of 498 reference queries return the same result as on the original. The other 2 do not finish within 60 seconds on either, so they are excluded.</li>
+<li><strong>Split by source database:</strong> 160 dev questions from superhero, student_club, financial and california_schools, and 336 test questions from the other seven. Settings are tuned on dev only. Test runs once per final configuration.</li>
+<li><strong>Investigations:</strong> 30 handwritten tasks. Each has a final answer that code can check and a list of facts a good analysis must find.</li>
+</ul>
+<p>BIRD normally gives the model the right database and note for each question. Here the system must find both, so scores are not comparable with the public leaderboard. Only the "perfect context" setting of E1 is.</p>
+<h3>Experiments</h3>
+<table class="stack">
+<thead>
+<tr>
+<th>Name</th>
+<th>Comparison</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1</td>
+<td>Perfect context, our search, search without definitions</td>
+<td>Are wrong answers caused by search or by SQL writing?</td>
+</tr>
+<tr>
+<td>E2</td>
+<td>Systems A, B and C on questions</td>
+<td>Is autonomy worth its cost on simple tasks?</td>
+</tr>
+<tr>
+<td>E3</td>
+<td>Keyword search with and without embeddings, on original and reworded questions</td>
+<td>Do embeddings find more?</td>
+</tr>
+<tr>
+<td>E4</td>
+<td>4B against 9B, plus a SQL specialist model in A and B</td>
+<td>Which model should be the default?</td>
+</tr>
+<tr>
+<td>E5</td>
+<td>Reliability suite</td>
+<td>Does the agent behave well when things go wrong?</td>
+</tr>
+<tr>
+<td>E6</td>
+<td>Investigations: agent against a plan written once and never revised</td>
+<td>Is adapting to results worth it on complex tasks?</td>
+</tr>
+<tr>
+<td>E7</td>
+<td>20 pairs of questions that share a fact, with memory on and off</td>
+<td>Does the second question get easier?</td>
+</tr>
+</tbody>
+</table>
+<p>One larger hosted model can also run E6, to show whether the design or the small model is the limit. The benchmark data is public, so nothing private leaves the laptop.</p>
+<h3>Metrics</h3>
+<p><strong>Primary for questions: execution accuracy.</strong> Compare the result rows with the reference rows using BIRD's rule: same set of rows, ignoring order and duplicates. Every question also counts as <strong>correct, wrong, or no answer</strong>. A confident wrong answer is worse than none.</p>
+<p><strong>Primary for investigations:</strong> share with the correct final answer. Then share of required facts found, and claims removed for lack of support.</p>
+<table class="stack">
+<thead>
+<tr>
+<th>Area</th>
+<th>Metrics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Search</td>
+<td>All needed tables found, right definition found</td>
+</tr>
+<tr>
+<td>Tool use</td>
+<td>Invalid calls, steps per request, runs that hit the step limit</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Median and p95 time, tokens, model calls per request</td>
+</tr>
+<tr>
+<td>Charts</td>
+<td>Hand review of every E6 chart: right type, right columns, supports the conclusion</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Failure analysis.</strong> Label 50 wrong dev answers by hand: search miss, wrong join, wrong column, wrong value, wrong aggregation, wrong output columns, or faulty reference.</p>
+<h3>What the numbers can and cannot show</h3>
+<ul>
+<li>95% intervals on every accuracy figure. At 45% accuracy on the test set, that is roughly 40% to 50%.</li>
+<li>Systems are compared with McNemar's exact test, because they answer the same questions.</li>
+<li><strong>The test set reliably detects only differences of about 5 to 7 points.</strong> Smaller ones are reported as inconclusive.</li>
+<li>The 30 investigations and 20 memory pairs show only large differences.</li>
+</ul>
+<p>Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model file hash, llama.cpp build, prompt versions, settings, dataset checksum and git commit.</p>
+</div></section>
+
+<section class="band" id="reliability"><div class="in">
+<h2>Reliability is tested, not claimed</h2>
+<table class="stack">
+<thead>
+<tr>
+<th>Test</th>
+<th>Method</th>
+<th>Measure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Consistency</td>
+<td>50 dev questions, 5 runs each at temperature 0.7</td>
+<td>Share correct in all 5 runs</td>
+</tr>
+<tr>
+<td>Rewording</td>
+<td>The same 50 questions, 3 phrasings each</td>
+<td>Share correct in all 3</td>
+</tr>
+<tr>
+<td>Fault recovery</td>
+<td>Stop or delay the Retrieval or SQL service during a run</td>
+<td>Accuracy compared with a clean run</td>
+</tr>
+<tr>
+<td>Unanswerable</td>
+<td>Remove one database from the warehouse and index, then ask its questions</td>
+<td>Share declined</td>
+</tr>
+<tr>
+<td>Over-caution</td>
+<td>Normal questions</td>
+<td>Share declined by mistake</td>
+</tr>
+</tbody>
+</table>
+<p>Removing a database creates unanswerable questions with known answers at no labelling cost. A sample is checked by hand in case another database can answer one.</p>
+<p><strong>When a part fails:</strong></p>
+<table class="stack">
+<thead>
+<tr>
+<th>Failure</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid tool call</td>
+<td>The error goes back to the model and uses one step</td>
+</tr>
+<tr>
+<td>Retrieval down at the first search</td>
+<td><code>failed</code>: search is unavailable. The model is not asked to guess</td>
+</tr>
+<tr>
+<td>Retrieval down later</td>
+<td>Reported to the model. The run continues</td>
+</tr>
+<tr>
+<td>SQL service down</td>
+<td><code>failed</code>. An unchecked query is never presented as an answer</td>
+</tr>
+<tr>
+<td>Model server down</td>
+<td><code>failed</code> for a user. An evaluation run stops and can resume</td>
+</tr>
+<tr>
+<td>Step limit reached</td>
+<td><code>failed</code>, with the trace</td>
+</tr>
+</tbody>
+</table>
+</div></section>
+
+<section class="band field" id="safety"><div class="in">
+<h2>Safety and ethics</h2>
+<ul>
+<li><strong>Wrong answers that look right</strong> are the main danger, because people act on them. The SQL, sources and row counts are always shown, and the agent can decline.</li>
+<li><strong>Links are not causes.</strong> Investigation text must describe what the data shows, not claim why it happens.</li>
+<li><strong>Private data.</strong> Results can contain personal details. Here the data is public. A real deployment needs per-user permissions in the database, not in the prompt.</li>
+<li><strong>Traces store questions and results.</strong> They stay on the laptop. A real deployment needs a deletion period.</li>
+<li><strong>Limited powers.</strong> The model cannot change data, reach the internet, or run code.</li>
+</ul>
+</div></section>
+
+<section class="band" id="stack"><div class="in">
+<h2>Tech stack</h2>
+<table class="stack">
+<thead>
+<tr>
+<th>Layer</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Language</td>
+<td><strong>Python 3.12</strong>, managed by uv</td>
+<td>SQLite safety settings need 3.12</td>
+</tr>
+<tr>
+<td>Service APIs</td>
+<td><strong>FastAPI</strong>, JSON over HTTP</td>
+<td>Simple to call, test and document</td>
+</tr>
+<tr>
+<td>API contracts</td>
+<td><strong>Pydantic</strong> models in one shared package</td>
+<td>Both sides of a call use the same definition</td>
+</tr>
+<tr>
+<td>Calls between services</td>
+<td><strong>httpx</strong>, with timeouts and one retry</td>
+<td>Repeating any call is safe: reads change nothing, and saving a fact twice stores it once</td>
+</tr>
+<tr>
+<td>Packaging</td>
+<td><strong>Docker Compose</strong> for our three services</td>
+<td>One command starts them, on a private network</td>
+</tr>
+<tr>
+<td>Model server</td>
+<td><strong>llama.cpp</strong> with Vulkan, directly on Windows</td>
+<td>A container cannot easily use the Intel graphics</td>
+</tr>
+<tr>
+<td>Model</td>
+<td><strong>Qwen3.5</strong> 4B (2.74 GB) or 9B (5.68 GB)</td>
+<td>Apache 2.0, and small enough for this laptop</td>
+</tr>
+<tr>
+<td>Model client</td>
+<td><strong>OpenAI Python SDK</strong></td>
+<td>A different server or a cloud model is a configuration change</td>
+</tr>
+<tr>
+<td>Agent loop</td>
+<td><strong>Plain Python</strong>, no framework</td>
+<td>Small enough to read and test in full</td>
+</tr>
+<tr>
+<td>SQL checks</td>
+<td><strong>sqlglot</strong>, plus SQLite's own compiler</td>
+<td>One parses the statement type, the other checks names</td>
+</tr>
+<tr>
+<td>Database and search</td>
+<td><strong>SQLite</strong> and its full-text search (FTS5)</td>
+<td>The benchmark is SQLite. No servers to run</td>
+</tr>
+<tr>
+<td>Web page and charts</td>
+<td>One static page, server-sent events, <strong>Vega-Lite</strong></td>
+<td>Shows each step live. Charts are described as data, not code</td>
+</tr>
+<tr>
+<td>Traces</td>
+<td><strong>JSON Lines</strong>, one trace id across all services</td>
+<td>One request can be followed end to end</td>
+</tr>
+<tr>
+<td>Quality</td>
+<td><strong>pytest, ruff, GitHub Actions</strong></td>
+<td>Tests need no model, so CI stays simple</td>
+</tr>
+</tbody>
+</table>
+<p>The model runs at temperature 0 with thinking off, because long reasoning is slow on this hardware. The specialist in E4 is Arctic-Text2SQL-R1-7B.</p>
+<h3>What would change in production</h3>
+<table class="stack">
+<thead>
+<tr>
+<th>Part</th>
+<th>Here</th>
+<th>In production</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent service</td>
+<td>One copy, one request at a time</td>
+<td>Several copies behind a load balancer, with a queue</td>
+</tr>
+<tr>
+<td>Retrieval service</td>
+<td>FTS5 file, rebuilt by hand</td>
+<td>A search engine, refreshed when the schema changes</td>
+</tr>
+<tr>
+<td>SQL service</td>
+<td>SQLite file</td>
+<td>PostgreSQL or a cloud warehouse, with a read-only role per user</td>
+</tr>
+<tr>
+<td>Model service</td>
+<td>llama.cpp on a laptop</td>
+<td>vLLM on a GPU server, or a hosted model</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>Local machine only</td>
+<td>Sign-in, service credentials, and table and row permissions</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Docker Compose, local trace files</td>
+<td>Kubernetes or similar, central tracing, alerts on failure and decline rates</td>
+</tr>
+</tbody>
+</table>
+</div></section>
+
+<section class="band field" id="code"><div class="in">
+<h2>Code layout and quick start</h2>
+<div class="code"><button data-copy>Copy</button><pre><code class="language-text">contracts/             shared Pydantic models for every API
+services/
+  agent/
+    api.py             POST /ask (streams steps), web page
+    systems/
+      single.py        A: one call
+      pipeline.py      B: fixed steps
+      agent.py         C: tool-using agent, both modes
+    tools.py           tool definitions, argument validation, dispatch
+    clients.py         calls to Retrieval, SQL and the model
+    answer.py          text, number check, claims
+    charts.py          chart rules and checks
+    prompts.py         templates, each with a version id
+    trace.py           one JSON line per step
+  retrieval/
+    api.py             POST /search, /values, /facts
+    index.py           table, definition and value search
+    memory.py          saved facts
+  sql/
+    api.py             POST /run
+    checker.py         one SELECT, compiles against the schema
+    warehouse.py       read-only connection, allow-list, limits
+jobs/                  build the warehouse and the index
+evals/                 dataset, run, faults, grade, report
+sample/                small shop database for the quick start
+compose.yaml
+</code></pre></div>
+<p>Services share only <code>contracts</code> and never import each other's code. The evaluation calls the agent service over HTTP, exactly like the web page. Reference answers are never mounted into any service.</p>
+<p><strong>Quick start.</strong> The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:</p>
+<div class="code"><button data-copy>Copy</button><pre><code class="language-text">cp .env.example .env     # model address, name and key
+docker compose up        # starts with the sample database
+</code></pre></div>
+<p><strong>Tests</strong> run without a model:</p>
+<ul>
+<li><strong>SQL service:</strong> writes, <code>ATTACH</code>, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and <code>EXPLAIN DELETE</code> compiles.</li>
+<li><strong>Agent rules</strong>, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline.</li>
+<li><strong>Charts:</strong> each result shape gets the right chart.</li>
+<li><strong>Memory:</strong> a fact is saved only after an accepted query.</li>
+<li><strong>Contracts:</strong> all three services run together with a fake model server.</li>
+<li><strong>Grader:</strong> row order, duplicates, NULLs, column order, timeout. Every reference must score 100% against itself.</li>
+</ul>
+</div></section>
+
+<section class="band" id="milestones"><div class="in">
+<h2>Milestones: M4 is the target, M3 is already presentable</h2>
+<table class="stack">
+<thead>
+<tr>
+<th>Milestone</th>
+<th>Deliverable</th>
+<th>Done when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>M0</strong> Feasibility</td>
+<td>4B and 9B running, 20 scripted tool calls, one investigation</td>
+<td>160 questions fit in one night (3 minutes each), tool calls parse reliably, and a container can reach the model</td>
+</tr>
+<tr>
+<td><strong>M1</strong> Data</td>
+<td>Build jobs, Retrieval and SQL services, grader</td>
+<td>Search recall is reported on dev, and the grader passes its self-check</td>
+</tr>
+<tr>
+<td><strong>M2</strong> Baselines</td>
+<td>Systems A and B, web page with charts, quick start</td>
+<td>One command starts everything, and both are scored on dev</td>
+</tr>
+<tr>
+<td><strong>M3</strong> Agent</td>
+<td>System C for questions, reliability suite</td>
+<td>Scored on dev against A and B</td>
+</tr>
+<tr>
+<td><strong>M4</strong> Investigations</td>
+<td>Plan, chart and finish tools, 30 tasks</td>
+<td>E6 reported</td>
+</tr>
+<tr>
+<td><strong>M5</strong> Memory (optional)</td>
+<td>Saved facts, 20 question pairs</td>
+<td>E7 reported</td>
+</tr>
+<tr>
+<td><strong>M6</strong> Evidence</td>
+<td>Failure analysis, final test run, README, recorded demo</td>
+<td>Results are final, and a stranger can run the quick start</td>
+</tr>
+</tbody>
+</table>
+<p>If an interview comes early, go from M3 straight to M6. If time is short, drop M5 first.</p>
+<h3>Risks</h3>
+<table class="stack">
+<thead>
+<tr>
+<th>Risk</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Too slow for several model calls per request</td>
+<td>I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). M0 measures it before anything is built on it</td>
+</tr>
+<tr>
+<td>The small model uses tools badly, or loses track in long investigations</td>
+<td>M0 tries one investigation. Compare 4B, 9B and one hosted model</td>
+</tr>
+<tr>
+<td>Tool-use scores disagree between sizes</td>
+<td>The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). E4 decides on our own task</td>
+</tr>
+<tr>
+<td>Definitions are easier to find than real company documents, because each was written for one question</td>
+<td>Stated as a limitation. Reworded questions in E3 test it</td>
+</tr>
+<tr>
+<td>Value lookup and memory add little on the benchmark</td>
+<td>With the right note, only 17 of 498 questions need a looked-up value. Hence the separate pairs in E7</td>
+</tr>
+<tr>
+<td>The model saw BIRD during training</td>
+<td>Cannot be ruled out. The handwritten investigations are new to it</td>
+</tr>
+<tr>
+<td>Database reads are slow from a Windows folder inside Docker</td>
+<td>Keep the database files in a Docker volume</td>
+</tr>
+<tr>
+<td>Dataset licence (CC BY-SA 4.0)</td>
+<td>Downloaded by script, never committed</td>
+</tr>
+</tbody>
+</table>
+</div></section>
+
+<section class="band field" id="interview"><div class="in">
+<h2>How it plays in an interview</h2>
+<p><strong>Two-minute demo</strong></p>
+<ol>
+<li>Ask the East Bohemia question. The first query is valid and returns 0. The agent finds the real spelling and returns 13.</li>
+<li>Start the loan investigation. Watch it plan, search again, compare two explanations and draw a chart.</li>
+<li>Ask about sick leave. It declines.</li>
+<li>Show the results table: A, B and C side by side.</li>
+</ol>
+<p><strong>Questions to expect,</strong> with the answers to give once the results exist:</p>
+<table class="stack">
+<thead>
+<tr>
+<th>Question</th>
+<th>Short answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Why an agent and not a pipeline?</td>
+<td>I built both and measured them. The pipeline is the baseline, and investigations are where the path cannot be fixed in advance</td>
+</tr>
+<tr>
+<td>Why microservices for a laptop project?</td>
+<td>A single app would do. I split where data ownership or security required it, and stopped at three</td>
+</tr>
+<tr>
+<td>How do you know an answer is right?</td>
+<td>Reference answers for 496 questions, three outcomes instead of one score, and 50 failures read by hand</td>
+</tr>
+<tr>
+<td>What stops it from doing damage?</td>
+<td>One service owns the database, opens it read-only, and refuses anything but a single <code>SELECT</code></td>
+</tr>
+<tr>
+<td>Why no LangChain or vector database?</td>
+<td>The loop is small, and keyword search with foreign keys already finds all tables for 95% of questions. Embeddings get a fair test in E3</td>
+</tr>
+<tr>
+<td>Why not several agents?</td>
+<td>Each role adds a slow model call. I would add one only if the failure analysis pointed to it</td>
+</tr>
+<tr>
+<td>What would you change at scale?</td>
+<td>Swap one service at a time: a real warehouse, a GPU model server, and more agent copies</td>
+</tr>
+</tbody>
+</table>
+</div></section>
+
+<section class="band" id="sources"><div class="in">
+<h2>Related work and sources</h2>
+<table class="stack">
+<thead>
+<tr>
+<th>Work</th>
+<th>What it shows</th>
+<th>How this project uses it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://arxiv.org/abs/2304.11015">DIN-SQL</a></td>
+<td>Splitting the task and self-correction with a large model</td>
+<td>The idea behind system B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2510.09014">LitE-SQL</a></td>
+<td>Schema search plus correction from execution errors, with a light trained model</td>
+<td>Same two ideas, without training</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2506.00391">SHARE</a></td>
+<td>Three small models that correct SQL</td>
+<td>Evidence that small models can help here</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2606.29733">Open models on BIRD, by size and technique</a></td>
+<td>Repair gave the only consistent gain. Table selection and voting gave none</td>
+<td>Repair is in B and C, voting is out. Our schema does not fit in a prompt, so search is still needed</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2601.08778">Audit of annotation errors</a></td>
+<td>52.8% of the first Mini-Dev release has errors</td>
+<td>We use its <a href="https://github.com/uiuc-kang-lab/text_to_sql_benchmarks">corrected questions</a></td>
+</tr>
+</tbody>
+</table>
+<p>This is a starting list, not a full literature review.</p>
+<p><strong>Other sources:</strong> <a href="https://huggingface.co/datasets/birdsql/bird_mini_dev">BIRD Mini-Dev 2026</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-4B">Qwen3.5-4B</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-9B">Qwen3.5-9B</a>, <a href="https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B">Arctic-Text2SQL-R1-7B</a>, <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp server</a>, and the <a href="https://cs329z.stanford.edu/project.html">CS 329Z project guide</a>, used as a quality bar.</p>
+<p><strong>Measured on this machine:</strong> search recall, schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.</p>
+<p><strong>Not known yet:</strong> speed on this laptop, accuracy of any system, and how well either model uses tools on this task.</p>
+</div></section>
+<script>
+{
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+const cases=[
+{q:'What separates loans that go bad: region, or monthly payment?',s:[
+['Code','search','Finds only loan and account. The loan description explains the codes: B is not paid, D is in debt.'],
+['Model','make_plan','Compare regions, compare payment sizes, decide which separates loans better.'],
+['Model','search_knowledge','“Region of an account” finds the district table, and that A3 is the region.'],
+['Model','run_query','By region: seven of eight lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.'],
+['Model','run_query','By monthly payment: the share rises with every step.',"SELECT CASE WHEN payments < 2000 THEN 'under 2,000' ... END AS band,\n  100.0 * SUM(status IN ('B','D')) / COUNT(*) AS bad_share\nFROM loan GROUP BY band"],
+['Model','make_chart','Bar chart, payment band against share of bad loans.'],
+['Model','finish','Each claim names its query. Code finds every number in the results.']],
+t:'Monthly payment separates bad loans more clearly than region does. This is a link, not a cause.',
+c:['Share of loans that went bad, by monthly payment',[['Under 2,000',3.1],['2,000 to 3,999',9.1],['4,000 to 5,999',11.3],['6,000 and over',20.4]]]},
+{q:'How many accounts in East Bohemia are billed after each transaction?',s:[
+['Code','search','Finds 9 tables, including account and district, and the definition: \'POPLATEK PO OBRATU\' means issuance after transaction.'],
+['Model','run_query','Returns 0. Valid SQL, wrong answer.',"SELECT COUNT(*) FROM account a\nJOIN district d ON a.district_id = d.district_id\nWHERE d.A3 = 'East Bohemia'\n  AND a.frequency = 'POPLATEK PO OBRATU'",1],
+['Model','lookup_values','“East Bohemia” is stored as east Bohemia, in district.A3.'],
+['Model','submit','Passes the gate with d.A3 = \'east Bohemia\'.']],a:'13',t:'accounts in east Bohemia are billed after each transaction.'},
+{q:'Which employees took sick leave last month?',s:[
+['Code','search','Best matches are posts, member, users and schools. None describes employees or leave.'],
+['Model','decline','Nothing in the warehouse can answer this.']],a:'Declined',t:'No table records employees or their leave.'}];
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+const box=$('.cases'),tr=$('#trace'),an=$('#answer');
+const show=i=>{const c=cases[i];[...box.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+const ol=el('ol','steps');
+c.s.forEach(([who,tool,txt,sql,bad])=>{const li=el('li',who==='Model'?'m':''),h=el('p','sh');h.append(el('strong','',tool),el('span','',who==='Model'?'model’s choice':'always, by code'));li.append(h);if(sql)li.append(el('pre','',sql));li.append(el('p',bad?'bad':'',txt));ol.append(li)});
+tr.replaceChildren(ol);
+const a=el('div','ans');if(c.a)a.append(el('span','big',c.a));a.append(el('p','',c.t));
+if(c.c){const f=el('div','bars');f.append(el('strong','',c.c[0]));c.c[1].forEach(([l,n])=>{const d=el('div'),b=el('i');b.style.width=n/20.4*100+'%';d.append(el('span','',l),el('strong','',n.toFixed(1)+'%'),b);f.append(d)});a.append(f)}
+an.replaceChildren(a)};
+cases.forEach((c,i)=>{const b=el('button','',c.q);b.onclick=()=>show(i);box.append(b)});
+show(0);
+all('[data-copy]').forEach(b=>b.onclick=async()=>{let m='Copied';try{await navigator.clipboard.writeText(b.nextElementSibling.textContent)}catch{m='Select the text to copy'}b.textContent=m;setTimeout(()=>b.textContent='Copy',1800)});
+}
+</script>
+</body>
+</html>
