@@ -1,12 +1,14 @@
 # AI data analyst agent
 
-Ask a question about a database in plain English. The agent finds the right tables, writes the SQL, runs it, and answers with a chart and the queries behind it. It is built for a small model that runs on a laptop, so no data has to leave the computer.
+Ask a question about a database in plain English, and get an answer with a chart and the SQL behind it.
+
+This is a RAG system (retrieval-augmented generation) for databases. A language model knows nothing about your tables, so the system first **adds context to the database**: a model describes every table and column in plain language. For each question, it then **retrieves** the descriptions that matter, and an **agent** uses them to write SQL, run it and correct it. Everything runs on a laptop with a small model, so no data has to leave the computer.
 
 ![The web page. On the left the answer, a bar chart, the SQL and the rows. On the right each step the agent took.](docs/screenshot.png)
 
 *A real run with Qwen3.5-4B. The first query forgot to join `orders`. The database service said which tables have the missing column, and the agent corrected the query before answering.*
 
-> **Status:** the system is built and runs with Qwen3.5-4B. Its accuracy has not been measured yet, so this page makes no claim about it. [Evaluation](#evaluation) shows what has been checked and what comes next.
+> **Status:** the system is built and runs with Qwen3.5-4B. Its search has been measured: it finds everything a question needs for 94% of the test questions. How often the final answers are right has not been measured yet, so this page makes no claim about it. See [Evaluation](#evaluation).
 
 ## Why this project
 
@@ -63,7 +65,7 @@ Any SQLite database works, and no code has to change.
 2. Set `DATASET=mydata` in `.env`.
 3. Start the app as above. If it does not start, `docker compose logs prepare-data` says why.
 
-**The model describes your data.** At the first start, it writes what every table and column means, and which other words people use for them. This takes about half a minute per table with the local 4B model, and happens only once. The text is in `data/mydata/generated/descriptions.json`. Read it when you like and correct what is wrong: your changes are used at the next start and never overwritten. Delete an entry to have it written again.
+**The model describes your data.** At the first start, it writes what every table and column means, and which other words people use for them. This takes about half a minute per table with the local 4B model, and happens only once. `docker compose logs -f prepare-data` shows how far it is. The text is in `data/mydata/generated/descriptions.json`. Read it when you like and correct what is wrong: your changes are used at the next start and never overwritten. Delete an entry to have it written again. A small model guesses wrong when a name is cryptic, so the model that answers sees each explanation of a column as "probably". Once you have checked a table, add `"checked": true` to its entry.
 
 **Explain what the model cannot know.** This is optional but worth doing. Without it, the model can only guess what a code such as `A` or a term such as "active customer" means. For a database called `clinic.sqlite`:
 
@@ -91,6 +93,44 @@ status,kind of patient,"R is regular, N is new, X has left"
 
 ## How it works
 
+**Once, when the data is new or has changed,** a job called `prepare-data` adds the context:
+
+```mermaid
+flowchart LR
+    db[(Your database)] --> copy[Copy] --> warehouse[(warehouse.db)]
+    warehouse --> describe[Describe<br/>the model writes what<br/>tables and columns mean]
+    people[Your own notes<br/>optional] --> index
+    describe --> index[Index<br/>by words and by meaning] --> indexdb[(index.db)]
+```
+
+**For every question,** the services use it:
+
+```mermaid
+flowchart LR
+    question[Question] --> retrieve[Retrieve<br/>best tables and definitions]
+    retrieve --> augment[Augment<br/>add them to the prompt]
+    augment --> generate[Generate<br/>the agent writes SQL]
+    generate --> check[Check and run]
+    check -->|error or doubt| generate
+    check --> answer[Answer, chart, SQL]
+```
+
+### Retrieval
+
+| What | How |
+| --- | --- |
+| Tables, by words | Full-text search (BM25) over names and descriptions. Finds exact terms |
+| Tables, by meaning | Embeddings from [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5), on the processor. Finds the table that says "average salary" when you ask about wages |
+| Join tables | Foreign keys lead from the tables found to the ones that connect them |
+| Definitions of business terms | Full-text search |
+| Stored values | Similar spelling, so that "Munich" finds `München` |
+
+The first message holds the best four tables, two from each search, plus the tables linked to them, five definitions, and the names of all other tables. The agent can ask for more. A database with five tables or fewer is shown in full.
+
+There is no vector database. Even 75 tables with 800 columns need fewer than 1,000 vectors, and comparing them all takes less than a millisecond.
+
+### Services
+
 ```mermaid
 flowchart TD
     page[Web page] -->|POST /ask| agent
@@ -104,13 +144,11 @@ flowchart TD
 
 With the agent system, one question goes like this:
 
-1. The **agent service** receives the question and asks the **retrieval service** for matching tables and business definitions.
+1. The **agent service** receives the question and asks the **retrieval service** for the context.
 2. The model picks a tool: search again, look up how a value is spelled, try a query, submit the final one, or decline.
 3. The **SQL service** checks and runs each query. Errors go back to the model with a hint.
 4. The final query passes one more check. Does each text value in its filters exist? Did any row come back? If not, the model is asked once to look again.
 5. The page shows every step as it happens, then the answer, chart, SQL and rows.
-
-A job called `prepare-data` creates both databases before the services start, and again whenever your data has changed. `warehouse.db` holds the data. `index.db` holds what the agent needs to find its way: table descriptions, definitions and the spelling of stored values.
 
 ### What makes it safe
 
@@ -124,12 +162,28 @@ The [design document](docs/SPEC.md) explains the decisions, the evaluation plan 
 
 The benchmark is a corrected release of [BIRD Mini-Dev](https://github.com/uiuc-kang-lab/text_to_sql_benchmarks). Its 11 databases are merged into one with 75 tables, so finding the right tables is part of the task.
 
-**Checked so far, without a model.** These show that search and the tools around the model work. They say nothing about how often the agent is right.
+### Does the added context help search?
+
+Yes. The table shows how often the first search found **everything** a question needs, which means every table and the right definition. The first version of this project searched only the names of tables and columns.
+
+| Questions | First version | With descriptions, by words | With descriptions, by words and meaning |
+| --- | --- | --- | --- |
+| 160 dev questions, used to choose the settings | 137 (85.6%) | 150 (93.8%) | 148 (92.5%) |
+| 67 of them in other words | 32 (47.8%) | 42 (62.7%) | 45 (67.2%) |
+| **336 test questions, run once at the end** | **308 (91.7%)** | 315 (93.8%) | **317 (94.3%)** |
+
+- **The descriptions make the difference.** Against the first version, the new search wins 11 test questions and loses 2 (p = 0.02).
+- **Embeddings add little on this benchmark.** Its questions often repeat the names of tables and columns. In other words, embeddings win 4 questions and lose 1, which is too few to be sure. They stay because they also find tables when no word matches, as in "Who is Batman?".
+- **Descriptions by the 4B model were as good for search as those by people.** With all human text about the four dev databases hidden, the result was again 148 of 160.
+
+The local model wrote the questions in other words. Those that it only repeated, or whose meaning it changed, are left out. To repeat the measurement, run `python -m evals.search dev`, with `--reworded` after `python -m evals.reword dev`, or with `test`.
+
+### Other checks
+
+These show that the parts around the model work. They say nothing about how often the agent is right.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Search finds every needed table | `python -m evals.search dev` | 91.9% of 160 questions |
-| Search finds the right definition | `python -m evals.search dev` | 93.8% |
 | Safety checks reject a valid query | `python -m evals.false_rejects dev` (and `test`) | 0 of 496 |
 | Known answers score 100% through each system | Steps in [evals/oracle.py](evals/oracle.py) | 160 of 160, all three |
 
@@ -152,14 +206,15 @@ uv run python -m evals.report runs/agent.graded.jsonl
 
 - SQLite only. Another database needs changes to the SQL service, the prepare job and the prompts.
 - One request at a time, because a laptop runs a single model. With the 4B model, a simple question on the sample shop took between 10 and 35 seconds in the runs so far.
-- Table search does not forgive typing errors. Value lookup does.
+- The descriptions are written by a small model and can be wrong. They help to find and understand tables, and never replace what you write yourself.
+- The embedding model knows English only.
 - When a query correctly returns nothing, the small model sometimes repeats it until it is stopped, instead of answering "none".
 - There is no sign-in. The app accepts connections from this computer only.
 - Charts need internet access, because the page loads the chart library from a public server.
 
 ## Development
 
-Uses [uv](https://docs.astral.sh/uv/). The tests need no model and no containers.
+Uses [uv](https://docs.astral.sh/uv/). The tests need no model and no containers. Preparing data outside Docker downloads the embedding model once, about 67 MB.
 
 ```sh
 uv sync
@@ -171,7 +226,7 @@ uv run ruff check .
 | --- | --- |
 | `contracts/` | API models, the only code that the services share |
 | `services/` | `agent`, `retrieval` and `sql` |
-| `jobs/` | Build the database and the search index |
+| `jobs/` | Prepare the data: copy, describe, index |
 | `evals/` | Run, grade and compare the systems |
 | `sample/` | The invented shop |
 | `tests/` | All tests, with a scripted model |

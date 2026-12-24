@@ -1,10 +1,12 @@
 # AI data analyst agent: spec and architecture
 
-Status, 2026-12-24: milestones M1 to M4 are built, and the app runs with Qwen3.5-4B on the laptop. It has not been evaluated yet, so there are no accuracy results.
+Status, 2026-12-24: milestones M1 to M5 are built, and the app runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has not, so there are no accuracy results.
 
 ## Summary
 
-A user asks a question in plain English. The agent finds the right tables and business definitions, writes SQL, runs it on a real database, and returns the answer with a chart and the queries behind it. It runs locally on a small model.
+A user asks a question in plain English and gets an answer with a chart and the queries behind it. It runs locally on a small model.
+
+This is a RAG system for databases. When the data is prepared, a model describes every table and column, and code makes the descriptions searchable by words and by meaning. For each question, the system retrieves the tables and business definitions that matter and adds them to the prompt. An agent then writes SQL, runs it on the real database and corrects it.
 
 It handles two kinds of request:
 
@@ -18,18 +20,18 @@ The project should prove two things in an interview: the agent is reliable by de
 <!-- page: skip -->
 ## Worked examples
 
-The model's steps are scripted by hand to show the design, because no model has been run yet. Search results and query results are real outputs from the merged database.
+The model's steps are scripted by hand to show the design. Search results and query results are real outputs from the merged database.
 
 **Question:** How many accounts in East Bohemia are billed after each transaction?
 
-1. Search (code) finds 9 tables, including `account` and `district`, and the definition `'POPLATEK PO OBRATU'` = issuance after transaction.
+1. Search (code) finds 7 tables, including `account` and `district`, and the definition `'POPLATEK PO OBRATU'` = issuance after transaction.
 2. `run_query` filters on `A3 = 'East Bohemia'`. The query is valid and returns **0**, which is wrong.
 3. `find_values` shows that the stored spelling is `east Bohemia`.
 4. `submit` passes the gate. The answer is **13**.
 
 **Investigation:** What separates loans that go bad: region, or monthly payment?
 
-1. Search (code) finds only `loan` and `account`. The `loan` description explains the status codes: B is not paid, D is in debt.
+1. Search (code) finds `loan`, `account` and four others, but not where the regions are. The `loan` description explains the status codes: B is not paid, D is in debt.
 2. `make_plan`: compare regions, compare payment sizes, decide which separates loans better.
 3. `find_tables("region of an account")` finds `district`, and that `A3` is the region.
 4. `run_query` by region: seven of eight regions lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.
@@ -39,7 +41,7 @@ The model's steps are scripted by hand to show the design, because no model has 
 
 **Unanswerable:** Which employees took sick leave last month?
 
-1. Search (code) returns `posts`, `member`, `users` and `schools`. None describes employees or leave.
+1. Search (code) returns what comes closest: `yearmonth`, `posts`, `loan` and `Patient`. None describes employees or leave.
 2. `decline`: nothing in the warehouse can answer this.
 <!-- page: end -->
 
@@ -50,7 +52,8 @@ The model's steps are scripted by hand to show the design, because no model has 
 | Main system | **Tool-using agent**, with a single call and a fixed pipeline as baselines | Shows the agent, and shows whether it is worth its cost |
 | Scope | **Questions, charts and investigations.** Memory last, and only if time allows | Investigations are what make an agent necessary |
 | Database | **One warehouse** made of the 11 BIRD databases | Large enough that search is necessary, and it comes with reference answers |
-| Retrieval | **Keyword search first.** Add embeddings only if they find more | Keyword search already does well in my test |
+| Context | **The model describes the data once**, when it is prepared. People can correct it, and their own text always wins | Names alone say little, and nobody has written descriptions for most databases |
+| Retrieval | **By words and by meaning**, with places of its own for each | Words find exact terms, embeddings find other wording. One merged ranking found less |
 | Model | **Start with Qwen3.5-4B.** Choose between 4B and 9B on the dev questions | Published tool-use scores disagree on which is better |
 | Services | **Three of our own** (Agent, Retrieval, SQL) plus the model server | Each owns its own data, and only one can open the database |
 | MCP | **Not used** | Our agent uses plain HTTP. We own both ends, so MCP between them would add a layer and gain nothing |
@@ -75,6 +78,7 @@ The model's steps are scripted by hand to show the design, because no model has 
  │   index.db, memory.db          warehouse.db           │
  │           ▲                          ▲                │
  │           └─────── prepare job ──────┘                │
+ │                copy, describe, index                  │
  └───────────────────────────────────────────────────────┘
 ```
 
@@ -83,13 +87,14 @@ The model's steps are scripted by hand to show the design, because no model has 
 | Service | API | Owns | Why it is separate |
 | --- | --- | --- | --- |
 | Agent | `POST /ask`, web page | Traces | Changes most often. Keeps nothing between requests, so more copies can run |
-| Retrieval | `/search`, `/values`, `/facts` | `index.db`, `memory.db` | Holds everything the agent knows. Embeddings would be added only here |
+| Retrieval | `/search`, `/values`, `/facts` | `index.db`, `memory.db` | Holds everything the agent knows, and is the only one that needs the embedding model |
 | SQL | `/run` | `warehouse.db` | Security. It is the only service that can open the database, so its checks cannot be bypassed |
 | Model | OpenAI-compatible chat API | Model file | Needs the graphics chip. Existing software: llama.cpp |
 
 - **Split by data and security, not by function.** Answers, charts and traces stay in the agent service, because they own nothing separate.
 - **The hard checks live with the database.** The SQL service refuses anything that is not a single, compiling, read-only `SELECT`, whoever asks.
 - **Direct calls, private network.** Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.
+- **A job, not a service, prepares the data.** It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote.
 
 **What the split costs.** More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.
 
@@ -153,29 +158,58 @@ In an investigation the agent chooses the chart type and columns with `make_char
 
 Charts matter most in investigations. Of the 496 usable reference results, 334 have a single row and 123 have 2 to 50 rows.
 
-## Search supplies what the question leaves out
+## RAG: context for the database, then context for the question
 
-This is the RAG part. The question does not say which tables exist, what the business terms mean, or how values are spelled.
+The question does not say which tables exist, what the business terms mean, or how values are spelled. A database does not say it either: names such as `A11` or `disp` explain nothing. So the system adds context twice.
 
-| Index | Contents |
+```diagram-rag
+ once, when data changes     Copy ──► Describe (model) ──► Index (words, meaning)
+                                                                  │
+ for every question          Question ──► Retrieve ◄──────────────┘
+                                             │ 4 tables, 5 definitions, all names
+                                             ▼
+                                          Augment ──► Generate (agent) ──► Check and run
+```
+
+### Preparing the data
+
+1. **Copy** all sources into one warehouse.
+2. **Describe.** The model writes one or two sentences on each table and one on each column that nobody has explained, plus other words that people use for them. Code adds what it can say for certain: ranges, missing values and examples.
+3. **Index** names, descriptions, definitions and stored values.
+
+- **What people write always wins.** The model fills gaps only. Its text is one readable file, and corrections in it are never overwritten.
+- **Guesses are marked as guesses.** The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.
+- **The other words are used for search only,** because a wrong synonym would mislead the model that answers.
+- **It works without the model too.** Then the index holds names and examples, and the next start tries again.
+
+| Index | Contents for the benchmark |
 | --- | --- |
-| Tables | 76 tables: names, columns, keys and column descriptions |
+| Tables | 75 tables: names, columns, keys, facts and descriptions. 948 vectors |
 | Definitions | 495 business notes, such as "issuance after transaction means `'POPLATEK PO OBRATU'`" |
 | Values | About 435,000 distinct text values from 297 columns |
 
-The full schema is about 76,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.
+### Finding the right context
 
-**Following foreign keys finds the missing join tables.** Share of the 498 questions where every needed table was found:
+The full schema with its descriptions is about 125,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.
 
-| Method | All needed tables found | Median schema sent (characters) |
-| --- | --- | --- |
-| Best 5 tables by keyword | 68.1% | 5,000 |
-| Best 10 tables by keyword | 79.9% | 9,400 |
-| **Best 5 tables, plus tables linked by foreign key** | **95.0%** | 10,500 |
+- **Words and meaning each fill two of the four places.** Merging both into one ranking lost tables that only one of them finds. "Who is Batman?" shares no word with any table, and only the vectors lead to `superhero`.
+- **Foreign keys add the join tables,** which rarely share words or meaning with the question. In an early test on all questions, they raised the share with every needed table from 68% to 95%.
+- **Definitions are found by words only.** Vectors found fewer of the right ones.
+- **The names of all tables are always sent** to the agent. They are short, and they stop it from declining when the first search missed something.
+- **Five tables or fewer are sent in full,** because choosing could only go wrong.
 
-The right definition is among the best 3 results for 94.8% of questions. Tables and definition are both found on the first search for about 90%.
+**Result.** Share of questions where the first search found everything: every needed table and the right definition. The first version searched names only and sent 5 tables and 3 definitions.
 
-These figures use table and column names only, and cover all 498 questions, including the test set. Final settings are chosen on dev, where the built service finds all tables for 91.9% and the definition for 93.8%. It also sends the column descriptions, which explain codes such as `B`, so the median is 12,400 characters there.
+| Questions | First version | Words | Meaning | Both |
+| --- | --- | --- | --- | --- |
+| 160 dev questions | 85.6% | 93.8% | 91.9% | 92.5% |
+| 67 dev questions in other words | 47.8% | 62.7% | 65.7% | **67.2%** |
+| 336 test questions, run once | 91.7% | 93.8% | 94.0% | **94.3%** |
+
+- **The descriptions make the difference.** Both searches together beat the first version on test by 11 questions to 2 (p = 0.02), and on reworded questions by 13 to 0.
+- **Embeddings are a small gain that this data cannot prove.** On reworded questions they win 4 and lose 1 against words alone. I had decided beforehand to keep them unless they found over 2 points less there. They also need less text: about 13,800 characters on test, against 17,200 for words alone.
+- **Generated descriptions were as good for search as human ones.** With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.
+- **Limits.** The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.
 
 **Memory** saves facts learned from past work, such as "East Bohemia is stored as `east Bohemia`".
 
@@ -212,7 +246,7 @@ BIRD normally gives the model the right database and note for each question. Her
 | --- | --- | --- |
 | E1 | Perfect context, our search, search without definitions | Are wrong answers caused by search or by SQL writing? |
 | E2 | Systems A, B and C on questions | Is autonomy worth its cost on simple tasks? |
-| E3 | Keyword search with and without embeddings, on original and reworded questions | Do embeddings find more? |
+| E3 | Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions | Do embeddings and generated descriptions find more? |
 | E4 | 4B against 9B, plus a SQL specialist model in A and B | Which model should be the default? |
 | E5 | Reliability suite | Does the agent behave well when things go wrong? |
 | E6 | Investigations: agent against a plan written once and never revised | Is adapting to results worth it on complex tasks? |
@@ -293,6 +327,7 @@ Removing a database creates unanswerable questions with known answers at no labe
 | Agent loop | **Plain Python**, no framework | Small enough to read and test in full |
 | SQL checks | **sqlglot**, plus SQLite's own compiler | One parses the statement type, the other checks names |
 | Database and search | **SQLite** and its full-text search (FTS5) | The benchmark is SQLite. No servers to run |
+| Embeddings | **bge-small-en-v1.5** with ONNX Runtime, on the processor. Vectors are kept in `index.db` | 67 MB, 15 to 30 ms per question, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database |
 | Web page and charts | One static page, server-sent events, **Vega-Lite** | Shows each step live. Charts are described as data, not code |
 | Traces | **JSON Lines**, one trace id across all services | One request can be followed end to end |
 | Quality | **pytest, ruff, GitHub Actions** | Tests need no model, so CI stays simple |
@@ -304,7 +339,8 @@ The model runs at temperature 0 with thinking off, because long reasoning is slo
 | Part | Here | In production |
 | --- | --- | --- |
 | Agent service | One copy, one request at a time | Several copies behind a load balancer, with a queue |
-| Retrieval service | FTS5 file, rebuilt at the next start after a change | A search engine, refreshed when the schema changes |
+| Retrieval service | One file with FTS5 and vectors, rebuilt at the next start after a change | A search engine with vector search, refreshed when the schema changes |
+| Descriptions | Written by a 4B model, correcting them is optional | A larger model, and an owner for each table who approves the text |
 | SQL service | SQLite file | PostgreSQL or a cloud warehouse, with a read-only role per user |
 | Model service | llama.cpp on a laptop | vLLM on a GPU server, or a hosted model |
 | Access | Local machine only | Sign-in, service credentials, and table and row permissions |
@@ -332,12 +368,15 @@ services/
   retrieval/
     api.py             POST /search, /values, /facts
     index.py           table, definition and value search
+    embed.py           text to vectors
     memory.py          saved facts (M8, not built yet)
   sql/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
     warehouse.py       read-only connection, allow-list, limits
-jobs/                  build the warehouse and the index
+jobs/
+  prepare.py           copy, describe, index: only what has changed
+  describe.py          the model explains tables and columns
 evals/                 dataset, run, faults, grade, report
 sample/                small shop database for the quick start
 tests/                 all tests, with a scripted fake model
@@ -372,6 +411,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | **M2** Baselines | Systems A and B, web page with charts, quick start | One command starts everything, and both pass tests with a scripted model | Built |
 | **M3** Agent | System C for questions | Every rule that code enforces has a passing test | Built |
 | **M4** Investigations | Plan, chart and finish tools | An investigation runs end to end with a scripted model | Built |
+| **M5** Context | AI descriptions, search by meaning, list of all tables | The new search is compared with the old one on dev and test | Built |
 | **M6** Evaluation | Model running on this laptop, reliability suite, 30 investigations, E1 to E6 | Speed and tool use are measured first, then results are reported on dev and test | Next |
 | **M7** Evidence | Failure analysis, README with results, recorded demo | Results are final, and a stranger can run the quick start | |
 | **M8** Memory (optional) | Saved facts, 20 question pairs | E7 is reported | |
@@ -386,6 +426,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | The small model uses tools badly, or loses track in long investigations | M6 tries one investigation before the full runs. Compare 4B, 9B and one hosted model |
 | Tool-use scores disagree between sizes | The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). E4 decides on our own task |
 | Definitions are easier to find than real company documents, because each was written for one question | Stated as a limitation. Reworded questions in E3 test it |
+| A generated description is wrong and misleads the model that answers | Marked as a guess until a person has checked it. E3 compares generated with human descriptions |
 | Value lookup and memory add little on the benchmark | With the right note, only 17 of 498 questions need a looked-up value. Hence the separate pairs in E7 |
 | The model saw BIRD during training | Cannot be ruled out. The handwritten investigations are new to it |
 | Database reads are slow from a Windows folder inside Docker | Keep the database files in a Docker volume |
@@ -408,7 +449,9 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | Why microservices for a laptop project? | A single app would do. I split where data ownership or security required it, and stopped at three |
 | How do you know an answer is right? | Reference answers for 496 questions, three outcomes instead of one score, and 50 failures read by hand |
 | What stops it from doing damage? | One service owns the database, opens it read-only, and refuses anything but a single `SELECT` |
-| Why no LangChain or vector database? | The loop is small, and keyword search with foreign keys already finds all tables for 95% of questions. Embeddings get a fair test in E3 |
+| How does the RAG part work? | Context is added twice: a model describes the database once, and search picks what each question needs. Exact words and meaning are searched separately, because merging them lost tables |
+| Why no LangChain or vector database? | The loop is small, and comparing fewer than 1,000 vectors takes under a millisecond. A vector database would be one more thing to run |
+| Can the generated descriptions be wrong? | Yes, and some are. They are marked as guesses, people can correct them, and their own text always wins |
 | Do you use MCP? | No. I own both ends, so plain HTTP is enough. The three read-only tools could be offered through MCP later, with the same checks, because those live in the SQL service |
 | Why not several agents? | Each role adds a slow model call. I would add one only if the failure analysis pointed to it |
 | What would you change at scale? | Swap one service at a time: a real warehouse, a GPU model server, and more agent copies |

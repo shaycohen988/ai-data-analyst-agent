@@ -5,8 +5,8 @@
 BIRD's questions often repeat the names of tables and columns, which people who do not know the
 database cannot do. The model sees only the question, so it cannot copy names from the schema.
 
-The result is data/bird/reworded.json. Read it before you trust a number that is based on it:
-correct a question that no longer asks the same, and set "checked" to true.
+The result is data/bird/reworded.json. Read it before you trust a number that is based on it. If a
+question no longer asks the same, correct it or set "wrong" to true, which leaves it out.
 """
 
 import argparse
@@ -79,7 +79,7 @@ def main() -> None:
             print(f"{question.id}: no usable reply")
             continue
         text = min(drafts, key=drafts.__getitem__)
-        done[question.id] = {"original": question.text, "text": text, "checked": False}
+        done[question.id] = {"original": question.text, "text": text, "wrong": False}
         REWORDED.write_text(json.dumps(done, ensure_ascii=False, indent=1) + "\n", "utf-8")
         print(f"{number}/{len(todo)} {question.text}\n    {text}", flush=True)
 

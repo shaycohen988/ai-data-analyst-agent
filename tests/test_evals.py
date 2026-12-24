@@ -4,12 +4,11 @@ import sqlite3
 
 import pytest
 
-from contracts.agent import Settings
 from evals.dataset import Question
 from evals.grade import Grader
 from evals.report import render
 from evals.reword import kept
-from evals.search import needed_tables, try_search
+from evals.search import FirstVersion, judge, needed_tables
 from evals.statistics import interval, mcnemar
 
 
@@ -91,11 +90,18 @@ def test_search_is_right_only_if_nothing_is_missing(index):
     assert needed_tables(sql) == {"orders", "customers"}
     definition = "active customer refers to customers.status = 'A'"
     question = Question("1", "shop", "How many active customers are there?", definition, sql)
-    tables, found, size = try_search(index, question, "both", Settings())
+    tables, found, size = judge(index.search(question.text), question)
     assert (tables, found) == (True, True)
     assert size > 1_000
-    assert try_search(index, question, "both", Settings(tables=0))[:2] == (False, True)
-    assert try_search(index, question, "both", Settings(definitions=0))[:2] == (True, False)
+    assert judge(index.search(question.text, tables=0), question)[:2] == (False, True)
+    assert judge(index.search(question.text, definitions=0), question)[:2] == (True, False)
+
+
+def test_the_first_version_knew_only_names(index):
+    first = FirstVersion(index)
+    assert [t.name for t in first.search("complaints").tables] == []  # A word from a description.
+    assert "returns" in [t.name for t in first.search("return reason").tables]
+    assert first.search("what is the").tables == []
 
 
 def test_a_question_counts_as_reworded_only_if_ordinary_words_change():
