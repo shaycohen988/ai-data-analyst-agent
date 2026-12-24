@@ -25,7 +25,8 @@ You rewrite questions. Ask for exactly the same thing, but in the words of someb
 seen the database. Replace the ordinary nouns, verbs and technical terms with everyday words.
 
 Keep every name of a person, place or thing, every number, date, code and quoted text as it is. \
-Keep every condition. Do not add anything and do not answer the question.
+Keep every condition. Do not add anything and do not answer the question. Write nothing before the \
+tool call.
 
 Examples:
 - "List the names of products whose price exceeds 100." becomes "Which things that are for sale \
@@ -66,14 +67,14 @@ def main() -> None:
         drafts: dict[str, float] = {}
         request = question.text
         for temperature in (0, 0.5, 0.8):  # At first, the 4B model often repeats the question.
-            reply = model.fill(Reworded, request, [], temperatures=(temperature,))
+            reply = model.fill(Reworded, request, [], temperatures=(temperature,), max_tokens=150)
             if reply is None:
                 continue
             draft = " ".join(reply.question.split())
             stayed, drafts[draft] = kept(question.text, draft)
             if drafts[draft] <= ENOUGH:
                 break
-            request = f"{question.text}\n\nUse other words for: {', '.join(stayed)}"
+            request = f"Do not use the words {', '.join(stayed)} in this one.\n{question.text}"
         if not drafts:
             print(f"{question.id}: no usable reply")
             continue
