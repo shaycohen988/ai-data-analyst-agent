@@ -109,6 +109,31 @@ def test_a_forgotten_column_is_asked_again(clinic):
     assert len(requests) == 3
 
 
+def test_numbered_columns_are_explained_once(tmp_path):
+    db = sqlite3.connect(tmp_path / "warehouse.db")
+    players = ", ".join(f"player_{n} INTEGER" for n in range(1, 12))
+    db.execute(f"CREATE TABLE matches (B365H REAL, {players}, half1 INTEGER, half2 INTEGER)")
+    db.execute("INSERT INTO matches (player_1) VALUES (7)")
+    db.commit()
+    db.close()
+
+    def numbered(body: dict):
+        name, arguments = scripted(body)
+        for column in arguments.get("columns", []):
+            column["meaning"] = f"About {column['name']}."
+        return name, arguments
+
+    texts, requests = run(tmp_path, numbered)
+    columns = texts["matches"]["columns"]
+    assert columns["player_1"]["meaning"] == "About player_1."
+    assert columns["player_11"]["meaning"] == "About player_11."
+    assert columns["half2"]["meaning"] == "About half2."  # Two columns are not a series.
+    asked = requests[1]["messages"][1]["content"]
+    assert "- player_# INTEGER; examples 7; # stands for a number, 11 columns" in asked
+    assert "player_2" not in asked
+    assert len(columns) == 14
+
+
 def test_useless_replies_are_marked_and_not_repeated(clinic):
     texts, _ = run(clinic, lambda _: "I would rather chat.")
     assert texts["doctors"]["description"] == "unknown"

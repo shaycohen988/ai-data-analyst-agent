@@ -175,8 +175,14 @@ def test_text_from_the_model_is_used_until_a_person_writes_something(clinic, run
     assert clinic() == {"index.db"}
     schema = run()[1].search("doctors").tables[0].schema_text
     assert "CREATE TABLE doctors ( -- 2 rows. One doctor per row." in schema
-    assert "What the doctor is called" in schema
+    assert "probably: What the doctor is called" in schema
     assert "nknown" not in schema
+
+    texts["checked"] = True
+    (tmp_path / "descriptions.json").write_text(json.dumps({"doctors": texts}))
+    schema = run()[1].search("doctors").tables[0].schema_text
+    assert "What the doctor is called" in schema
+    assert "probably" not in schema
 
     folder = tmp_path / "input" / "descriptions" / "clinic"
     folder.mkdir(parents=True)

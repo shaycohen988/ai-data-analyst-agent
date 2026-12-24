@@ -111,17 +111,19 @@ class Explained:
     about: str
     other_words: list[str]
     columns: dict[str, str]
+    guessed: set[str]  # Columns that only the model has explained.
     column_words: dict[str, list[str]]
 
 
 def _explain(descriptions: Path, texts: dict[str, Any], table: str) -> Explained:
     written = texts.get(table, {})
+    notes = read_notes(descriptions, table)
     columns = {name.strip().lower(): text for name, text in written.get("columns", {}).items()}
     return Explained(
         about=known(written.get("description")),
         other_words=written.get("other_words", []),
-        columns={name: known(text.get("meaning")) for name, text in columns.items()}
-        | read_notes(descriptions, table),
+        columns={name: known(text.get("meaning")) for name, text in columns.items()} | notes,
+        guessed=set() if written.get("checked") else columns.keys() - notes.keys(),
         column_words={name: text.get("other_words", []) for name, text in columns.items()},
     )
 
@@ -133,7 +135,8 @@ def _add_table(db, data, source: str, name: str, explained: Explained) -> list[t
     for column in table.columns:
         values = _index_values(db, data, name, column)
         key = column.name.strip().lower()
-        comment = [shorten(explained.columns.get(key, "")).rstrip(".")]
+        meaning = shorten(explained.columns.get(key, "")).rstrip(".")
+        comment = [f"probably: {meaning}" if meaning and key in explained.guessed else meaning]
         if values and len(values) <= 8:
             comment.append(f"values: {', '.join(map(literal, values))}")
         elif column.examples:
