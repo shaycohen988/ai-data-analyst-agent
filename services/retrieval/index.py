@@ -1,8 +1,16 @@
-"""Searches tables, definitions and stored values in index.db, which `jobs.prepare` creates."""
+"""Searches tables, definitions and stored values in index.db, which `jobs.prepare` creates.
+
+Tables are found in two ways. Words find exact names and terms. Meaning finds what the question says
+differently. Each has places of its own in the result, because one ranking made of both loses tables
+that only one of them finds.
+"""
 
 import sqlite3
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Literal
+
+import numpy as np
 
 from contracts.retrieval import (
     Definition,
@@ -11,55 +19,89 @@ from contracts.retrieval import (
     ValueMatch,
     ValuesResponse,
 )
+from services.retrieval.embed import Embedder
 from services.retrieval.text import keyword_query, normalize, trigram_query
 
 CANDIDATES = 200
 MIN_SIMILARITY = 0.4
+ABOUT_WEIGHT = 0.3  # A word in a description counts less than one in a name.
+
+By = Literal["both", "words", "meaning"]
 
 
 class Index:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, embedder: Embedder):
         self.uri = f"{path.resolve().as_uri()}?mode=ro"
+        self.embedder = embedder
         with self._connect() as db:
-            self.table_count = db.execute("SELECT count(*) FROM tables").fetchone()[0]
+            (model,) = db.execute("SELECT model FROM embedding").fetchone()
+            if model != embedder.name:
+                raise ValueError(f"The index was built with {model}, not with {embedder.name}.")
+            rows = db.execute("SELECT id, name, schema_text FROM tables").fetchall()
+            self.names = {id_: name for id_, name, _ in rows}
+            self.schemas = {name: text for _, name, text in rows}
+            self.links: dict[str, list[str]] = {}
+            for source, target in db.execute("SELECT source, target FROM links ORDER BY target"):
+                self.links.setdefault(source, []).append(target)
+            vectors = db.execute("SELECT table_id, vector FROM vectors").fetchall()
+        self.owners = np.array([id_ for id_, _ in vectors])
+        self.vectors = np.array([np.frombuffer(vector, np.float32) for _, vector in vectors])
+
+    @property
+    def table_count(self) -> int:
+        return len(self.names)
 
     def _connect(self) -> "_Connection":
         return _Connection(self.uri)
 
-    def search(self, query: str, tables: int = 5, definitions: int = 3) -> SearchResponse:
-        match = keyword_query(query)
-        if not match:
-            return SearchResponse()
+    def search(
+        self, query: str, tables: int = 4, definitions: int = 5, by: By = "both"
+    ) -> SearchResponse:
         with self._connect() as db:
-            hits = db.execute(
-                """SELECT t.name, t.schema_text FROM tables_fts f JOIN tables t ON t.id = f.rowid
-                   WHERE tables_fts MATCH ? ORDER BY bm25(tables_fts), t.id LIMIT ?""",
-                (match, tables),
-            ).fetchall()
-            found = {name: Table(name=name, schema_text=text) for name, text in hits}
-            # Join tables rarely share words with the question. Foreign keys lead to them.
-            for name in list(found):
-                for linked, text in db.execute(
-                    """SELECT t.name, t.schema_text FROM links l JOIN tables t ON t.name = l.target
-                       WHERE l.source = ? ORDER BY t.name""",
-                    (name,),
-                ):
-                    found.setdefault(linked, Table(name=linked, schema_text=text, linked=True))
-            notes = db.execute(
-                """SELECT d.id, d.text FROM definitions_fts f JOIN definitions d ON d.id = f.rowid
-                   WHERE definitions_fts MATCH ? ORDER BY bm25(definitions_fts), d.id LIMIT ?""",
-                (match, definitions),
-            ).fetchall()
+            by_words = self._by_words(db, query) if by != "meaning" else []
+            by_meaning = self._by_meaning(query) if by != "words" else []
+            for_words = tables if by == "words" else (tables + 1) // 2 if by == "both" else 0
+            chosen = list(dict.fromkeys(by_words[:for_words] + by_meaning))[:tables]
+            notes = self._definitions(db, query)[:definitions]
+        # Join tables rarely share words with the question. Foreign keys lead to them.
+        linked = {link for name in chosen for link in self.links.get(name, [])} - set(chosen)
         return SearchResponse(
-            tables=list(found.values()),
+            tables=[Table(name=name, schema_text=self.schemas[name]) for name in chosen]
+            + [Table(name=n, schema_text=self.schemas[n], linked=True) for n in sorted(linked)],
             definitions=[Definition(id=id_, text=text) for id_, text in notes],
         )
 
+    def _definitions(self, db: sqlite3.Connection, query: str) -> list[tuple[int, str]]:
+        """By words only. Searching definitions by meaning found fewer of the right ones."""
+        if not (match := keyword_query(query)):
+            return []
+        return db.execute(
+            """SELECT d.id, d.text FROM definitions_fts f JOIN definitions d ON d.id = f.rowid
+               WHERE definitions_fts MATCH ? ORDER BY bm25(definitions_fts), d.id LIMIT 10""",
+            (match,),
+        ).fetchall()
+
+    def _by_words(self, db: sqlite3.Connection, query: str) -> list[str]:
+        if not (match := keyword_query(query)):
+            return []
+        hits = db.execute(
+            f"""SELECT rowid FROM tables_fts WHERE tables_fts MATCH ?
+                ORDER BY bm25(tables_fts, 1, {ABOUT_WEIGHT}), rowid""",
+            (match,),
+        )
+        return [self.names[id_] for (id_,) in hits]
+
+    def _by_meaning(self, query: str) -> list[str]:
+        """All tables. A table is as close as the closest of its columns, names and description."""
+        if not self.names:
+            return []
+        order = np.argsort(-(self.vectors @ self.embedder.question(query)), kind="stable")
+        return list(dict.fromkeys(self.names[id_] for id_ in self.owners[order].tolist()))
+
     def tables(self, names: set[str]) -> list[Table]:
         """Named tables, for the experiment that skips search."""
-        with self._connect() as db:
-            rows = db.execute("SELECT name, schema_text FROM tables ORDER BY name").fetchall()
-        return [Table(name=n, schema_text=text) for n, text in rows if n.lower() in names]
+        found = sorted(name for name in self.schemas if name.lower() in names)
+        return [Table(name=name, schema_text=self.schemas[name]) for name in found]
 
     def values(
         self, text: str, table: str | None = None, column: str | None = None, limit: int = 5

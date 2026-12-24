@@ -1,4 +1,13 @@
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+import pytest
+
 from contracts.retrieval import ValueMatch
+from services.retrieval import model_files
+from services.retrieval.embed import BgeSmall
+from services.retrieval.index import Index
 
 
 def test_finds_tables_and_follows_foreign_keys(index):
@@ -20,8 +29,67 @@ def test_finds_the_business_definition(index):
     assert found.definitions[0].text == "active customer refers to customers.status = 'A'"
 
 
-def test_question_without_known_words_finds_nothing(index):
-    assert index.search("what is the").tables == []
+def test_each_way_of_searching_has_its_own_places(index):
+    question = "patrons with an order"  # Only the vectors know the word "patrons".
+
+    def found(by: str, count: int) -> list[str]:
+        tables = index.search(question, tables=count, by=by).tables
+        return [table.name for table in tables if not table.linked]
+
+    assert "customers" not in found("words", 2)
+    assert found("meaning", 1) == ["customers"]
+    assert found("both", 2) == [found("words", 1)[0], "customers"]
+    # Words alone would fill three places. One of them belongs to the meaning.
+    assert len(found("words", 3)) == 3
+    assert found("both", 3)[:2] == found("words", 2)
+    assert found("both", 3)[2] == "customers"
+
+
+@pytest.mark.parametrize("question", ["what is the", "patrons", "?"])
+def test_meaning_fills_the_places_that_words_leave_empty(index, question):
+    assert index.search(question, tables=2, by="words").tables == []
+    found = index.search(question, tables=2).tables
+    assert len([table for table in found if not table.linked]) == 2
+
+
+def test_descriptions_can_be_searched_but_guessed_words_are_not_shown(index):
+    found = index.search("complaints", tables=1, by="words").tables  # One of its `other_words`.
+    assert found[0].name == "returns"
+    assert "One row per order that a customer sent back" in found[0].schema_text
+    assert "complaints" not in found[0].schema_text
+
+
+def test_an_index_from_another_embedding_model_is_refused(built, embedder):
+    embedder.name = "newer"
+    with pytest.raises(ValueError, match="built with fake, not with newer"):
+        Index(built / "index.db", embedder)
+
+
+def test_downloaded_model_files_are_checked(tmp_path, monkeypatch):
+    (tmp_path / "server").mkdir()
+    (tmp_path / "server" / "model").write_bytes(b"weights")
+    monkeypatch.setattr(model_files, "ADDRESS", (tmp_path / "server").as_uri())
+    monkeypatch.setattr(model_files, "FILES", {"model": sha256(b"weights").hexdigest()})
+    model_files.fetch(tmp_path / "models")
+    assert (tmp_path / "models" / "model").read_bytes() == b"weights"
+    monkeypatch.setattr(model_files, "FILES", {"model": sha256(b"other").hexdigest()})
+    with pytest.raises(ValueError, match="not the expected file"):
+        model_files.fetch(tmp_path / "elsewhere")
+    assert not (tmp_path / "elsewhere" / "model").exists()
+
+
+FOLDER = Path(__file__).parent.parent / "data" / "models" / model_files.NAME
+
+
+@pytest.mark.skipif(not FOLDER.exists(), reason="needs the downloaded embedding model")
+def test_the_real_model_puts_close_meanings_together():
+    model = BgeSmall(FOLDER)
+    texts = ["income: money that members paid", "the weather in Oslo " * 200, "cars"]
+    vectors = model.passages(texts)
+    assert np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-4)
+    assert np.argmax(vectors @ model.question("When did Connor pay his dues?")) == 0
+    # The batch and the order must not change a result.
+    assert np.allclose(vectors[2], model.passages(["cars"])[0], atol=0.02)
 
 
 def test_value_lookup_forgives_spelling(index):

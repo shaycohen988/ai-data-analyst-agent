@@ -8,10 +8,11 @@ dependencies = []
 # One group per service, so each container installs only what it needs.
 [dependency-groups]
 sql = ["fastapi", "uvicorn", "sqlglot"]
-retrieval = ["fastapi", "uvicorn"]
+retrieval = ["fastapi", "uvicorn", { include-group = "embedding" }]
 agent = ["fastapi", "uvicorn", "httpx2", "openai"]
-jobs = ["httpx2", "pydantic"]
-evals = ["httpx2", "sqlglot", "pydantic"]
+jobs = ["httpx2", "pydantic", { include-group = "embedding" }]
+evals = ["httpx2", "sqlglot", "pydantic", { include-group = "embedding" }]
+embedding = ["numpy", "onnxruntime", "tokenizers>=1"]
 dev = [
     "pytest",
     "ruff",

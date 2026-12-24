@@ -30,7 +30,7 @@ INSERT INTO "patient visits" (doctor_id, "group", fee) VALUES (1, 'child', 50), 
 
 
 @pytest.fixture
-def run(tmp_path, monkeypatch):
+def run(tmp_path, monkeypatch, embedder):
     """Prepares whatever is in the input folder, and opens the result as the services do."""
     (tmp_path / "input" / "sources").mkdir(parents=True)
 
@@ -40,7 +40,7 @@ def run(tmp_path, monkeypatch):
         options += [f"--texts={tmp_path / 'descriptions.json'}", "--no-model"]
         monkeypatch.setattr(sys, "argv", ["prepare", "clinic", *options])
         prepare.main()
-        return Warehouse(warehouse), Index(index)
+        return Warehouse(warehouse), Index(index, embedder)
 
     return run
 

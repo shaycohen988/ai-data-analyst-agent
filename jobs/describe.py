@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from jobs.facts import Table, literal, quoted, read_notes, read_table, shorten
 
-COLUMNS_PER_CALL = 12
+COLUMNS_PER_CALL = 8
 MAX_WORDS = 8
 MAX_TABLE_LENGTH = 16_000  # Characters. A table with hundreds of columns must fit the model.
 UNKNOWN = "unknown"
@@ -97,7 +97,7 @@ class Model:
             ],
             "tools": [{"type": "function", "function": function}],
             "tool_choice": "required",
-            "max_tokens": 1_500,
+            "max_tokens": 1_000,  # Three times what a good reply needs.
             **self.extra_body,
         }
         for temperature in (0, 0.5):
@@ -138,7 +138,8 @@ def describe(warehouse: Path, descriptions: Path, file: Path, model: Model) -> d
     try:
         todo = _missing(db, descriptions, texts)
         for number, (name, columns) in enumerate(todo, start=1):
-            print(f"Describing {name} ({number} of {len(todo)})", flush=True)
+            count = f", {len(columns)} columns" if columns else ""
+            print(f"Describing {name}{count} ({number} of {len(todo)})", flush=True)
             entry = texts.setdefault(name, {})
             entry.setdefault("columns", {})
             _describe_table(model, read_table(db, name), descriptions, entry, columns)

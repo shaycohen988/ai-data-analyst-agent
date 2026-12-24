@@ -104,17 +104,13 @@ def test_invalid_call_costs_a_step_and_is_explained(lab, reply, message):
     assert answer.status == "declined"
 
 
-def test_search_says_whether_nothing_exists_or_nothing_is_new(lab):
+def test_search_says_when_nothing_is_new(lab):
     steps, _ = lab.ask(
         "How many customers are there?",
-        [
-            ("find_tables", {"query": "employee sick leave"}),
-            ("find_tables", {"query": "customers"}),
-            ("decline", {"reason": "Not needed."}),
-        ],
+        [("find_tables", {"query": "customers"}), ("decline", {"reason": "Not needed."})],
     )
-    assert "Nothing in the database matches" in steps[1].result
-    assert "already shown above" in steps[2].result
+    assert "Nothing new" in steps[1].result
+    assert "call decline" in steps[1].result
 
 
 def test_declining_gives_the_reason(lab):

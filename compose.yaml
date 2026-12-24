@@ -57,7 +57,7 @@ services:
 
   retrieval:
     <<: *locked-down
-    build: { context: ., target: service, args: { SERVICE: retrieval } }
+    build: { context: ., target: retrieval, args: { SERVICE: retrieval } }
     environment:
       INDEX_PATH: /index/${DATASET:-sample}/index.db
     volumes: ["index:/index:ro"]

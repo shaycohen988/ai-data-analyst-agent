@@ -14,6 +14,7 @@ import sqlglot
 from sqlglot import exp
 
 from evals.dataset import INDEX, Question, load
+from services.retrieval import embed
 from services.retrieval.index import Index
 
 
@@ -31,7 +32,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("split", choices=["dev", "test"])
     args = parser.parse_args()
-    questions, index = load(args.split), Index(INDEX)
+    questions, index = load(args.split), Index(INDEX, embed.load())
 
     print(f"{len(questions)} {args.split} questions\n")
     print("| Tables by keyword | All needed tables found | Median characters sent |")

@@ -15,6 +15,7 @@ import httpx2
 from evals import dataset
 from services.agent import prompts, tools
 from services.agent.clients import ToolCall
+from services.retrieval import embed
 from services.retrieval.index import Index
 
 
@@ -26,7 +27,7 @@ def main() -> None:
     args = parser.parse_args()
 
     client = httpx2.Client(timeout=300)
-    index = Index(dataset.INDEX)
+    index = Index(dataset.INDEX, embed.load())
     allowed = tools.names("question")
     questions = dataset.load("dev")
     # Spread over the dev databases, whose schemas differ a lot in size.

@@ -35,6 +35,7 @@ from jobs.describe import Model, describe, read_texts
 from jobs.index import build_index
 from jobs.warehouse import build_warehouse
 from sample import shop
+from services.retrieval import embed
 
 ROOT = Path(__file__).resolve().parent.parent
 SUFFIXES = {".sqlite", ".sqlite3", ".db"}
@@ -44,6 +45,8 @@ INDEX_CODE = [
     ROOT / "jobs" / "index.py",
     ROOT / "jobs" / "facts.py",
     ROOT / "jobs" / "describe.py",
+    ROOT / "services" / "retrieval" / "embed.py",
+    ROOT / "services" / "retrieval" / "model_files.py",
     ROOT / "services" / "retrieval" / "text.py",
 ]
 
@@ -102,7 +105,10 @@ def main() -> None:
         sources = sources or _open(args.dataset, originals, Path(temporary))
         # Written last, so a run that stops halfway is noticed and repeated.
         built_from = {"warehouse": warehouse_id, "index": index_id}
-        build_index(warehouse, sources, descriptions, definitions, texts, index, built_from)
+        embedder = embed.load()
+        build_index(
+            warehouse, sources, descriptions, definitions, texts, index, built_from, embedder
+        )
     size = warehouse.stat().st_size / 1e6, index.stat().st_size / 1e6
     print(
         f"Prepared {args.dataset} from {len(sources)} source(s) in "

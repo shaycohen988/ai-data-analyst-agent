@@ -11,14 +11,28 @@ from jobs import prepare
 from services.agent.api import answer
 from services.agent.clients import Clients, ModelClient, RetrievalClient, SqlClient
 from services.retrieval import api as retrieval_api
+from services.retrieval import embed
 from services.retrieval.index import Index
 from services.sql import api as sql_api
 from services.sql.warehouse import Warehouse
+from tests.fake_embedder import FakeEmbedder
 from tests.fake_model.server import create_app
 
 
+@pytest.fixture(scope="session", autouse=True)
+def no_download():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(embed, "load", FakeEmbedder)
+        yield
+
+
+@pytest.fixture
+def embedder() -> FakeEmbedder:
+    return FakeEmbedder()
+
+
 @pytest.fixture(scope="session")
-def built(tmp_path_factory) -> Path:
+def built(tmp_path_factory, no_download) -> Path:
     """The sample shop, built by the real job."""
     folder = tmp_path_factory.mktemp("sample")
     arguments = ["prepare", "sample", "--warehouse", str(folder / "warehouse.db")]
@@ -37,7 +51,7 @@ def warehouse(built) -> Warehouse:
 
 @pytest.fixture(scope="session")
 def index(built) -> Index:
-    return Index(built / "index.db")
+    return Index(built / "index.db", FakeEmbedder())
 
 
 class Lab:
