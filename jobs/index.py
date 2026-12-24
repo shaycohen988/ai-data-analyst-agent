@@ -44,7 +44,8 @@ def build_index(
                 _add_table(db, data, source.stem, table, notes)
         _add_links(db, data)
         names = {source.stem for source in sources}
-        for item in json.loads(definitions.read_text("utf-8")):
+        notes = json.loads(definitions.read_text("utf-8")) if definitions.exists() else []
+        for item in notes:
             if item["source"] in names:
                 row = db.execute("INSERT INTO definitions (text) VALUES (?)", (item["text"],))
                 db.execute(
@@ -67,7 +68,11 @@ def table_names(source: Path) -> list[str]:
         return [
             name
             for (name,) in db.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                """SELECT name FROM sqlite_master
+                   WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                     AND name IN (SELECT name FROM pragma_table_list
+                                  WHERE schema = 'main' AND type = 'table')
+                   ORDER BY rowid"""
             )
         ]
     finally:
@@ -90,7 +95,8 @@ def _read_notes(path: Path) -> dict[str, str]:
 
 
 def _add_table(db, data, source: str, table: str, notes: dict[str, str]) -> None:
-    columns = data.execute(f'PRAGMA table_info("{table}")').fetchall()
+    # Unlike table_info, this includes generated columns.
+    columns = data.execute(f'PRAGMA table_xinfo("{table}")').fetchall()
     rows = data.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
     lines = []
     for _, column, kind, *_ in columns:

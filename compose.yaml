@@ -31,7 +31,7 @@ services:
       - --warehouse=/warehouse/${DATASET:-sample}/warehouse.db
       - --index=/index/${DATASET:-sample}/index.db
     volumes:
-      - ./data/bird/input:/input:ro
+      - ./data/${DATASET:-sample}/input:/input:ro
       - warehouse:/warehouse
       - index:/index
     network_mode: none
