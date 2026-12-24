@@ -63,7 +63,9 @@ Any SQLite database works, and no code has to change.
 2. Set `DATASET=mydata` in `.env`.
 3. Start the app as above. If it does not start, `docker compose logs prepare-data` says why.
 
-**Explain your data.** This is optional but worth doing. Without it, the model can only guess what a code such as `A` or a term such as "active customer" means. For a database called `clinic.sqlite`:
+**The model describes your data.** At the first start, it writes what every table and column means, and which other words people use for them. This takes about half a minute per table with the local 4B model, and happens only once. The text is in `data/mydata/generated/descriptions.json`. Read it when you like and correct what is wrong: your changes are used at the next start and never overwritten. Delete an entry to have it written again.
+
+**Explain what the model cannot know.** This is optional but worth doing. Without it, the model can only guess what a code such as `A` or a term such as "active customer" means. For a database called `clinic.sqlite`:
 
 `data/mydata/input/definitions.json` explains business terms. `source` is the file name without its ending.
 
@@ -71,7 +73,7 @@ Any SQLite database works, and no code has to change.
 [{"source": "clinic", "text": "regular patient refers to patients.status = 'R'"}]
 ```
 
-`data/mydata/input/descriptions/clinic/patients.csv` explains the columns of the table `patients`:
+`data/mydata/input/descriptions/clinic/patients.csv` explains the columns of the table `patients`. It replaces what the model wrote about them:
 
 ```csv
 original_column_name,column_description,value_description
@@ -85,6 +87,7 @@ status,kind of patient,"R is regular, N is new, X has left"
 - Views and full-text indexes are left out.
 - Related tables are found through foreign keys, so declare them where you can.
 - The model sees example values and query results. With a hosted model, they leave your computer.
+- On Linux, run `mkdir -p data/mydata/generated && chmod 777 data/mydata/generated` first, so that the container can save the descriptions there.
 
 ## How it works
 

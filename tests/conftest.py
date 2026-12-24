@@ -22,7 +22,7 @@ def built(tmp_path_factory) -> Path:
     """The sample shop, built by the real job."""
     folder = tmp_path_factory.mktemp("sample")
     arguments = ["prepare", "sample", "--warehouse", str(folder / "warehouse.db")]
-    sys_argv, sys.argv = sys.argv, [*arguments, "--index", str(folder / "index.db")]
+    sys_argv, sys.argv = sys.argv, [*arguments, "--index", str(folder / "index.db"), "--no-model"]
     try:
         prepare.main()
     finally:

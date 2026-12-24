@@ -31,6 +31,7 @@ evals = [
 ]
 jobs = [
     { name = "httpx2" },
+    { name = "pydantic" },
 ]
 retrieval = [
     { name = "fastapi" },
@@ -66,7 +67,10 @@ evals = [
     { name = "pydantic" },
     { name = "sqlglot" },
 ]
-jobs = [{ name = "httpx2" }]
+jobs = [
+    { name = "httpx2" },
+    { name = "pydantic" },
+]
 retrieval = [
     { name = "fastapi" },
     { name = "uvicorn" },

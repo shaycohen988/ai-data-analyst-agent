@@ -19,6 +19,7 @@ x-healthcheck: &healthcheck
 
 services:
   # Runs at every start, writes the two database files if something has changed, and exits.
+  # The model describes tables and columns that nobody has described yet.
   prepare-data:
     build: { context: ., target: jobs }
     command:
@@ -29,11 +30,20 @@ services:
       - --input=/input
       - --warehouse=/warehouse/${DATASET:-sample}/warehouse.db
       - --index=/index/${DATASET:-sample}/index.db
+      - --texts=/generated/descriptions.json
+    environment: &model
+      MODEL_URL: ${MODEL_URL:?Copy .env.example to .env first}
+      MODEL_NAME: ${MODEL_NAME:?Copy .env.example to .env first}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_EXTRA_BODY: ${MODEL_EXTRA_BODY:-}
+      MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
     volumes:
       - ./data/${DATASET:-sample}/input:/input:ro
+      - ./data/${DATASET:-sample}/generated:/generated
       - warehouse:/warehouse
       - index:/index
-    network_mode: none
+    networks: [public]
+    extra_hosts: ["host.docker.internal:host-gateway"]
 
   sql:
     <<: *locked-down
@@ -61,11 +71,7 @@ services:
     environment:
       DATASET: ${DATASET:-sample}
       TRACES_PATH: /traces
-      MODEL_URL: ${MODEL_URL:?Copy .env.example to .env first}
-      MODEL_NAME: ${MODEL_NAME:?Copy .env.example to .env first}
-      MODEL_API_KEY: ${MODEL_API_KEY:-}
-      MODEL_EXTRA_BODY: ${MODEL_EXTRA_BODY:-}
-      MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
+      <<: *model
     volumes: ["traces:/traces"]
     ports: ["127.0.0.1:${PORT:-8300}:8000"]
     networks: [private, public]

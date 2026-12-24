@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DESCRIPTIONS = HERE / "descriptions"
 DEFINITIONS = HERE / "definitions.json"
+TEXTS = HERE / "descriptions.json"
 
 SCHEMA = """
 CREATE TABLE customers (

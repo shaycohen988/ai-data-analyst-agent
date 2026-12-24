@@ -37,6 +37,7 @@ def run(tmp_path, monkeypatch):
     def run() -> tuple[Warehouse, Index]:
         warehouse, index = tmp_path / "warehouse.db", tmp_path / "index.db"
         options = [f"--input={tmp_path / 'input'}", f"--warehouse={warehouse}", f"--index={index}"]
+        options += [f"--texts={tmp_path / 'descriptions.json'}", "--no-model"]
         monkeypatch.setattr(sys, "argv", ["prepare", "clinic", *options])
         prepare.main()
         return Warehouse(warehouse), Index(index)
@@ -161,6 +162,28 @@ def test_changed_text_rebuilds_only_the_index(clinic, run, tmp_path):
         )
         assert clinic() == {"index.db"}
         assert text in run()[1].search("doctors").tables[0].schema_text
+
+
+def test_text_from_the_model_is_used_until_a_person_writes_something(clinic, run, tmp_path):
+    column = {"meaning": "What the doctor is called.", "other_words": []}
+    unknown = {"meaning": "Unknown.", "other_words": []}
+    texts = {
+        "description": "One doctor per row.",
+        "columns": {"name": column, "doctor_id": unknown},
+    }
+    (tmp_path / "descriptions.json").write_text(json.dumps({"doctors": texts}))
+    assert clinic() == {"index.db"}
+    schema = run()[1].search("doctors").tables[0].schema_text
+    assert "CREATE TABLE doctors ( -- 2 rows. One doctor per row." in schema
+    assert "What the doctor is called" in schema
+    assert "nknown" not in schema
+
+    folder = tmp_path / "input" / "descriptions" / "clinic"
+    folder.mkdir(parents=True)
+    (folder / "doctors.csv").write_text("original_column_name,column_description\nname,full name\n")
+    schema = run()[1].search("doctors").tables[0].schema_text
+    assert "full name" in schema
+    assert "What the doctor is called" not in schema
 
 
 def test_changed_code_rebuilds(clinic, monkeypatch, tmp_path):

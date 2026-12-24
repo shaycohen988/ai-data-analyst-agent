@@ -1,16 +1,17 @@
 """Builds index.db: table descriptions, foreign-key links, definitions and stored values."""
 
-import csv
 import json
 import re
 import sqlite3
 from pathlib import Path
+from typing import Any
 
+from jobs.describe import known
+from jobs.facts import Column, literal, quoted, read_notes, read_table, shorten
 from services.retrieval.text import normalize, words
 
 MAX_DISTINCT = 20_000  # A column with more values holds free text or ids, not categories.
 MAX_VALUE_LENGTH = 80
-MAX_NOTE_LENGTH = 240
 
 SCHEMA = """
 CREATE TABLE tables (id INTEGER PRIMARY KEY, name TEXT UNIQUE, schema_text TEXT);
@@ -23,7 +24,7 @@ CREATE TABLE stored_values (id INTEGER PRIMARY KEY, column_id INTEGER, value TEX
 CREATE VIRTUAL TABLE values_fts USING fts5(
     plain, content = '', detail = none, tokenize = 'trigram'
 );
-CREATE TABLE built_from (part TEXT PRIMARY KEY, fingerprint TEXT);
+CREATE TABLE built_from (part TEXT PRIMARY KEY, id TEXT);
 """
 
 
@@ -32,9 +33,11 @@ def build_index(
     sources: list[Path],
     descriptions: Path,
     definitions: Path,
+    texts: dict[str, Any],
     target: Path,
     built_from: dict[str, str],
 ) -> None:
+    """`texts` holds the descriptions that the model wrote. What people wrote comes first."""
     partial = target.with_suffix(".partial")
     partial.unlink(missing_ok=True)
     data = sqlite3.connect(f"{warehouse.resolve().as_uri()}?mode=ro", uri=True)
@@ -46,8 +49,7 @@ def build_index(
         db.executescript(SCHEMA)
         for source in sources:
             for table in table_names(source):
-                notes = _read_notes(descriptions / source.stem / f"{table}.csv")
-                _add_table(db, data, source.stem, table, notes)
+                _add_table(db, data, source.stem, table, _explain(descriptions, texts, table))
         _add_links(db, data)
         names = {source.stem for source in sources}
         notes = json.loads(definitions.read_text("utf-8")) if definitions.exists() else []
@@ -86,59 +88,54 @@ def table_names(source: Path) -> list[str]:
         db.close()
 
 
-def _read_notes(path: Path) -> dict[str, str]:
-    """Column descriptions, from a CSV file in the format that BIRD uses."""
-    if not path.exists():
-        return {}
-    notes = {}
-    with path.open(encoding="utf-8-sig", errors="replace", newline="") as file:
-        for row in csv.DictReader(file):
-            parts = [row.get("column_description"), row.get("value_description")]
-            text = ". ".join(" ".join(part.split()) for part in parts if part and part.strip())
-            if len(text) > MAX_NOTE_LENGTH:
-                text = text[:MAX_NOTE_LENGTH].rsplit(" ", 1)[0] + " …"
-            notes[row["original_column_name"].strip().lower()] = text
-    return notes
+def _explain(descriptions: Path, texts: dict[str, Any], table: str) -> tuple[str, dict[str, str]]:
+    """What the table means, and what each column means by lower-case name."""
+    written = texts.get(table, {})
+    columns = {
+        name.strip().lower(): known(text.get("meaning", ""))
+        for name, text in written.get("columns", {}).items()
+    }
+    return known(written.get("description", "")), columns | read_notes(descriptions, table)
 
 
-def _add_table(db, data, source: str, table: str, notes: dict[str, str]) -> None:
-    # Unlike table_info, this includes generated columns.
-    columns = data.execute(f'PRAGMA table_xinfo("{table}")').fetchall()
-    rows = data.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+def _add_table(db, data, source: str, name: str, explained: tuple[str, dict[str, str]]) -> None:
+    about, notes = explained
+    table = read_table(data, name)
     lines = []
-    for _, column, kind, *_ in columns:
-        values = _index_values(db, data, table, column, kind)
-        examples = values if values and len(values) <= 8 else _examples(data, table, column)
-        label = "values" if values and len(values) <= 8 else "examples"
-        comment = [notes.get(column.strip().lower(), "")]
-        if examples:
-            comment.append(f"{label}: {', '.join(_literal(value) for value in examples)}")
-        text = "; ".join(part for part in comment if part)
-        lines.append((f"  {quote(column)} {kind}".rstrip(), text))
-    keys = [column[1] for column in sorted(columns, key=lambda c: c[5]) if column[5]]
-    if keys:
-        lines.append((f"  PRIMARY KEY ({', '.join(map(quote, keys))})", ""))
-    for key in data.execute(f'PRAGMA foreign_key_list("{table}")').fetchall():
+    for column in table.columns:
+        values = _index_values(db, data, name, column)
+        comment = [shorten(notes.get(column.name.strip().lower(), "")).rstrip(".")]
+        if values and len(values) <= 8:
+            comment.append(f"values: {', '.join(map(literal, values))}")
+        elif column.examples:
+            comment.append(f"examples: {', '.join(map(literal, column.examples))}")
+        text = "; ".join(part for part in [*comment, *column.facts()] if part)
+        lines.append((f"  {quote(column.name)} {column.kind}".rstrip(), text))
+    if table.primary_key:
+        lines.append((f"  PRIMARY KEY ({', '.join(map(quote, table.primary_key))})", ""))
+    for key in table.foreign_keys:
         target = f"{quote(key[2])} ({quote(key[4])})" if key[4] else quote(key[2])
         lines.append((f"  FOREIGN KEY ({quote(key[3])}) REFERENCES {target}", ""))
     body = "\n".join(
         line + ("," if i < len(lines) - 1 else "") + (f" -- {note}" if note else "")
         for i, (line, note) in enumerate(lines)
     )
-    text = f"CREATE TABLE {quote(table)} ( -- {rows} rows\n{body}\n);"
-    row = db.execute("INSERT INTO tables (name, schema_text) VALUES (?, ?)", (table, text))
-    search_body = " ".join(words(name) for name in [source, table, *(c[1] for c in columns)])
+    header = f"{table.rows} rows" + (f". {about}" if about else "")
+    text = f"CREATE TABLE {quote(name)} ( -- {header}\n{body}\n);"
+    row = db.execute("INSERT INTO tables (name, schema_text) VALUES (?, ?)", (name, text))
+    search_body = " ".join(words(part) for part in [source, name, *(c.name for c in table.columns)])
     db.execute("INSERT INTO tables_fts (rowid, body) VALUES (?, ?)", (row.lastrowid, search_body))
 
 
-def _index_values(db, data, table: str, column: str, kind: str) -> list[str]:
+def _index_values(db, data, table: str, column: Column) -> list[str]:
     """Stores the distinct values of a text column. Returns them, or [] if not indexed."""
-    if not re.search("char|text|clob", kind.lower()):
+    if not re.search("char|text|clob", column.kind.lower()):
         return []
+    name = quoted(column.name)
     values = [
         value
         for (value,) in data.execute(
-            f'SELECT DISTINCT "{column}" FROM "{table}" LIMIT {MAX_DISTINCT + 1}'
+            f"SELECT DISTINCT {name} FROM {quoted(table)} LIMIT {MAX_DISTINCT + 1}"
         )
     ]
     if len(values) > MAX_DISTINCT:
@@ -147,7 +144,7 @@ def _index_values(db, data, table: str, column: str, kind: str) -> list[str]:
     if not values:
         return []
     row = db.execute(
-        "INSERT INTO value_columns (table_name, column_name) VALUES (?, ?)", (table, column)
+        "INSERT INTO value_columns (table_name, column_name) VALUES (?, ?)", (table, column.name)
     )
     db.executemany(
         "INSERT INTO stored_values (column_id, value, plain) VALUES (?, ?, ?)",
@@ -156,26 +153,10 @@ def _index_values(db, data, table: str, column: str, kind: str) -> list[str]:
     return values
 
 
-def _examples(data, table: str, column: str) -> list:
-    return [
-        value
-        for (value,) in data.execute(
-            f'SELECT DISTINCT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL LIMIT 2'
-        )
-    ]
-
-
-def _literal(value) -> str:
-    if isinstance(value, str):
-        short = value if len(value) <= 40 else value[:40] + "…"
-        return "'" + " ".join(short.split()).replace("'", "''") + "'"
-    return str(value)
-
-
 def _add_links(db, data) -> None:
     names = {name.lower(): name for (name,) in db.execute("SELECT name FROM tables")}
     for name in names.values():
-        for key in data.execute(f'PRAGMA foreign_key_list("{name}")'):
+        for key in data.execute(f"PRAGMA foreign_key_list({quoted(name)})"):
             target = names.get(key[2].lower())
             if target and target != name:
                 db.executemany(

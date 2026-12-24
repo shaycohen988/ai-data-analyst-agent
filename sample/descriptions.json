@@ -1,0 +1,51 @@
+{
+ "customers": {
+  "columns": {},
+  "description": "One row per customer: the name, the city and country, when the customer signed up, and whether the account is active.",
+  "other_words": [
+   "clients",
+   "buyers",
+   "shoppers",
+   "accounts"
+  ]
+ },
+ "products": {
+  "columns": {},
+  "description": "One row per product that the shop sells, with its category and current price.",
+  "other_words": [
+   "items",
+   "goods",
+   "articles",
+   "catalog"
+  ]
+ },
+ "orders": {
+  "columns": {},
+  "description": "One row per order: who placed it, when and where, its status, and how many days the delivery took.",
+  "other_words": [
+   "purchases",
+   "sales",
+   "deliveries",
+   "shipping"
+  ]
+ },
+ "order_items": {
+  "columns": {},
+  "description": "One row per product in an order, with the number of units and the price paid per unit. Revenue comes from here.",
+  "other_words": [
+   "order lines",
+   "basket",
+   "units sold",
+   "sales"
+  ]
+ },
+ "returns": {
+  "columns": {},
+  "description": "One row per order that a customer sent back, with the date and the reason.",
+  "other_words": [
+   "refunds",
+   "sent back",
+   "complaints"
+  ]
+ }
+}

@@ -10,7 +10,7 @@ dependencies = []
 sql = ["fastapi", "uvicorn", "sqlglot"]
 retrieval = ["fastapi", "uvicorn"]
 agent = ["fastapi", "uvicorn", "httpx2", "openai"]
-jobs = ["httpx2"]
+jobs = ["httpx2", "pydantic"]
 evals = ["httpx2", "sqlglot", "pydantic"]
 dev = [
     "pytest",
