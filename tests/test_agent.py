@@ -45,6 +45,25 @@ def test_soft_warning_is_given_once(lab):
     assert answer.text == "0 customers live in Atlantis."
 
 
+@pytest.mark.parametrize(("letter", "count"), [("S", 0), ("K", 20)])
+def test_customers_by_first_letter(lab, warehouse, letter, count):
+    """No sample customer starts with S, so "none" is right. K shows that the filter works."""
+    names = [name for (name,) in warehouse.run("SELECT name FROM customers", 1000).rows]
+    expected = [name for name in names if name.upper().startswith(letter)]
+    assert (len(names), len(expected)) == (300, count)
+
+    submit = ("submit", {"sql": f"SELECT name FROM customers WHERE name LIKE '{letter}%'"})
+    text = "Katja Dubois is one of them." if count else "No customers found."
+    # An empty result has to be submitted twice.
+    steps, answer = lab.ask(
+        f"list all customers with {letter} is the beginning of the name",
+        [submit, text] if count else [submit, submit, text],
+    )
+    assert [step.ok for step in steps[1:]] == ([True] if count else [False, True])
+    assert (answer.status, answer.text) == ("answered", text)
+    assert sorted(name for (name,) in answer.queries[0].rows) == sorted(expected)
+
+
 def test_bad_query_never_becomes_an_answer(lab):
     replies = [("submit", {"sql": f"SELECT nope{n} FROM orders"}) for n in range(8)]
     steps, answer = lab.ask("How many orders are there?", replies)
