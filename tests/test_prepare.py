@@ -1,13 +1,14 @@
-"""The build job must accept SQLite files that it has never seen."""
+"""The prepare job must accept SQLite files that it has never seen, and notice when they change."""
 
 import json
+import os
 import shutil
 import sqlite3
 import sys
 
 import pytest
 
-from jobs import build
+from jobs import prepare
 from services.retrieval.index import Index
 from services.sql.warehouse import Warehouse
 
@@ -30,14 +31,14 @@ INSERT INTO "patient visits" (doctor_id, "group", fee) VALUES (1, 'child', 50), 
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):
-    """Builds whatever is in the input folder, and opens the result as the services do."""
+    """Prepares whatever is in the input folder, and opens the result as the services do."""
     (tmp_path / "input" / "sources").mkdir(parents=True)
 
     def run() -> tuple[Warehouse, Index]:
         warehouse, index = tmp_path / "warehouse.db", tmp_path / "index.db"
         options = [f"--input={tmp_path / 'input'}", f"--warehouse={warehouse}", f"--index={index}"]
-        monkeypatch.setattr(sys, "argv", ["build", "clinic", *options])
-        build.main()
+        monkeypatch.setattr(sys, "argv", ["prepare", "clinic", *options])
+        prepare.main()
         return Warehouse(warehouse), Index(index)
 
     return run
@@ -103,3 +104,92 @@ def test_empty_folder_says_where_to_put_the_files(run, capsys):
     message = capsys.readouterr().err
     assert ".db, .sqlite, .sqlite3 files in" in message
     assert "sources" in message
+
+
+@pytest.fixture
+def clinic(run, tmp_path):
+    """A prepared dataset, and a way to see which of its two files were written again."""
+    create(tmp_path / "input" / "sources" / "clinic.db", CLINIC)
+    run()
+
+    def rebuilt() -> set[str]:
+        names = ("warehouse.db", "index.db")
+        for name in names:
+            os.utime(tmp_path / name, ns=(0, 0))
+        run()
+        return {name for name in names if (tmp_path / name).stat().st_mtime_ns}
+
+    return rebuilt
+
+
+def test_nothing_is_done_twice(clinic, capsys):
+    assert clinic() == set()
+    assert "Nothing has changed" in capsys.readouterr().out
+
+
+def test_changed_data_is_noticed(clinic, run, tmp_path):
+    create(
+        tmp_path / "input" / "sources" / "clinic.db", "INSERT INTO doctors VALUES (3, 'Mia Lee')"
+    )
+    assert clinic() == {"warehouse.db", "index.db"}
+    warehouse, index = run()
+    assert warehouse.run("SELECT count(*) FROM doctors").rows == [[3]]
+    assert index.values("mia lee").exact is False
+    assert index.values("mia lee").matches[0].value == "Mia Lee"
+
+
+def test_a_new_file_and_a_removed_file_are_noticed(clinic, run, tmp_path):
+    pharmacy = tmp_path / "input" / "sources" / "pharmacy.db"
+    create(pharmacy, "CREATE TABLE drugs (name TEXT)")
+    assert clinic() == {"warehouse.db", "index.db"}
+    assert "drugs" in run()[0].schema
+    pharmacy.unlink()
+    assert clinic() == {"warehouse.db", "index.db"}
+    assert "drugs" not in run()[0].schema
+
+
+def test_changed_text_rebuilds_only_the_index(clinic, run, tmp_path):
+    (tmp_path / "input" / "definitions.json").write_text(
+        json.dumps([{"source": "clinic", "text": "income refers to SUM(fee)"}])
+    )
+    assert clinic() == {"index.db"}
+    folder = tmp_path / "input" / "descriptions" / "clinic"
+    folder.mkdir(parents=True)
+    for text in ("full name", "family name"):  # The same file, new and then changed.
+        (folder / "doctors.csv").write_text(
+            f"original_column_name,column_description\nname,{text}\n"
+        )
+        assert clinic() == {"index.db"}
+        assert text in run()[1].search("doctors").tables[0].schema_text
+
+
+def test_changed_code_rebuilds(clinic, monkeypatch, tmp_path):
+    code = tmp_path / "index.py"
+    code.write_text("# a newer version")
+    monkeypatch.setattr(prepare, "INDEX_CODE", [code])
+    assert clinic() == {"index.db"}
+    monkeypatch.setattr(prepare, "WAREHOUSE_CODE", [code])
+    assert clinic() == {"warehouse.db", "index.db"}
+
+
+@pytest.mark.parametrize("content", [b"", b"not a database"])
+def test_an_index_that_cannot_be_read_is_rebuilt(clinic, tmp_path, content):
+    (tmp_path / "index.db").write_bytes(content)
+    assert clinic() == {"warehouse.db", "index.db"}
+
+
+def test_a_missing_warehouse_is_rebuilt(clinic, run, tmp_path):
+    (tmp_path / "warehouse.db").unlink()
+    warehouse, _ = run()
+    assert "doctors" in warehouse.schema
+
+
+def test_a_run_that_stopped_halfway_is_repeated(clinic, run, tmp_path, monkeypatch):
+    create(
+        tmp_path / "input" / "sources" / "clinic.db", "INSERT INTO doctors VALUES (3, 'Mia Lee')"
+    )
+    with monkeypatch.context() as broken:
+        broken.setattr(prepare, "build_index", lambda *_: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            run()
+    assert clinic() == {"warehouse.db", "index.db"}

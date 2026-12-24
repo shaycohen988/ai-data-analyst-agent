@@ -23,11 +23,17 @@ CREATE TABLE stored_values (id INTEGER PRIMARY KEY, column_id INTEGER, value TEX
 CREATE VIRTUAL TABLE values_fts USING fts5(
     plain, content = '', detail = none, tokenize = 'trigram'
 );
+CREATE TABLE built_from (part TEXT PRIMARY KEY, fingerprint TEXT);
 """
 
 
 def build_index(
-    warehouse: Path, sources: list[Path], descriptions: Path, definitions: Path, target: Path
+    warehouse: Path,
+    sources: list[Path],
+    descriptions: Path,
+    definitions: Path,
+    target: Path,
+    built_from: dict[str, str],
 ) -> None:
     partial = target.with_suffix(".partial")
     partial.unlink(missing_ok=True)
@@ -55,6 +61,7 @@ def build_index(
         db.execute("CREATE INDEX stored_values_plain ON stored_values (plain)")
         db.execute("CREATE INDEX stored_values_column ON stored_values (column_id)")
         db.execute("INSERT INTO values_fts (rowid, plain) SELECT id, plain FROM stored_values")
+        db.executemany("INSERT INTO built_from VALUES (?, ?)", built_from.items())
         db.commit()
     finally:
         db.close()

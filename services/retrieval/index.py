@@ -1,4 +1,4 @@
-"""Searches tables, definitions and stored values in index.db, which `jobs.build` creates."""
+"""Searches tables, definitions and stored values in index.db, which `jobs.prepare` creates."""
 
 import sqlite3
 from difflib import SequenceMatcher

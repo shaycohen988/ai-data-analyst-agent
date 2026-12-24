@@ -74,7 +74,7 @@ The model's steps are scripted by hand to show the design, because no model has 
  │           ▼                          ▼ read-only      │
  │   index.db, memory.db          warehouse.db           │
  │           ▲                          ▲                │
- │           └──────── build jobs ──────┘                │
+ │           └─────── prepare job ──────┘                │
  └───────────────────────────────────────────────────────┘
 ```
 
@@ -304,7 +304,7 @@ The model runs at temperature 0 with thinking off, because long reasoning is slo
 | Part | Here | In production |
 | --- | --- | --- |
 | Agent service | One copy, one request at a time | Several copies behind a load balancer, with a queue |
-| Retrieval service | FTS5 file, rebuilt by hand | A search engine, refreshed when the schema changes |
+| Retrieval service | FTS5 file, rebuilt at the next start after a change | A search engine, refreshed when the schema changes |
 | SQL service | SQLite file | PostgreSQL or a cloud warehouse, with a read-only role per user |
 | Model service | llama.cpp on a laptop | vLLM on a GPU server, or a hosted model |
 | Access | Local machine only | Sign-in, service credentials, and table and row permissions |

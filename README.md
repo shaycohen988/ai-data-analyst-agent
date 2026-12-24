@@ -61,7 +61,7 @@ Any SQLite database works, and no code has to change.
 
 1. Choose a name, such as `mydata`, and put one or more `.sqlite`, `.sqlite3` or `.db` files in `data/mydata/input/sources/`.
 2. Set `DATASET=mydata` in `.env`.
-3. Start the app as above. If it does not start, `docker compose logs build-data` says why.
+3. Start the app as above. If it does not start, `docker compose logs prepare-data` says why.
 
 **Explain your data.** This is optional but worth doing. Without it, the model can only guess what a code such as `A` or a term such as "active customer" means. For a database called `clinic.sqlite`:
 
@@ -80,7 +80,7 @@ status,kind of patient,"R is regular, N is new, X has left"
 
 **Good to know**
 
-- The app works on a copy, and your files are never changed. After changing them, delete the copy and start again: `docker compose down`, then `docker volume rm data-analyst-agent_warehouse data-analyst-agent_index`.
+- The app works on a copy, and your files are never changed. After changing them, start the app again with `.\start.ps1` or `docker compose up --build --force-recreate`. It notices the change and prepares the data again.
 - Several files are merged into one database, so they cannot share a table name.
 - Views and full-text indexes are left out.
 - Related tables are found through foreign keys, so declare them where you can.
@@ -107,7 +107,7 @@ With the agent system, one question goes like this:
 4. The final query passes one more check. Does each text value in its filters exist? Did any row come back? If not, the model is asked once to look again.
 5. The page shows every step as it happens, then the answer, chart, SQL and rows.
 
-A build job creates both databases before the services start. `warehouse.db` holds the data. `index.db` holds what the agent needs to find its way: table descriptions, definitions and the spelling of stored values.
+A job called `prepare-data` creates both databases before the services start, and again whenever your data has changed. `warehouse.db` holds the data. `index.db` holds what the agent needs to find its way: table descriptions, definitions and the spelling of stored values.
 
 ### What makes it safe
 
@@ -134,7 +134,7 @@ The benchmark is a corrected release of [BIRD Mini-Dev](https://github.com/uiuc-
 
 ```sh
 uv run python -m jobs.download_bird      # about 350 MB, 1.5 GB unpacked
-uv run python -m jobs.build bird
+uv run python -m jobs.prepare bird
 ```
 
 Then set `DATASET=bird` in `.env`, start the app, and run:
@@ -147,7 +147,7 @@ uv run python -m evals.report runs/agent.graded.jsonl
 
 ## Known limits
 
-- SQLite only. Another database needs changes to the SQL service, the build job and the prompts.
+- SQLite only. Another database needs changes to the SQL service, the prepare job and the prompts.
 - One request at a time, because a laptop runs a single model. With the 4B model, a simple question on the sample shop took between 10 and 35 seconds in the runs so far.
 - Table search does not forgive typing errors. Value lookup does.
 - When a query correctly returns nothing, the small model sometimes repeats it until it is stopped, instead of answering "none".

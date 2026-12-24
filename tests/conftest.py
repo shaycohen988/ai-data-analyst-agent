@@ -7,7 +7,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from contracts.agent import Answer, AnswerEvent, AskRequest, Step
-from jobs import build
+from jobs import prepare
 from services.agent.api import answer
 from services.agent.clients import Clients, ModelClient, RetrievalClient, SqlClient
 from services.retrieval import api as retrieval_api
@@ -21,10 +21,10 @@ from tests.fake_model.server import create_app
 def built(tmp_path_factory) -> Path:
     """The sample shop, built by the real job."""
     folder = tmp_path_factory.mktemp("sample")
-    arguments = ["build", "sample", "--warehouse", str(folder / "warehouse.db")]
+    arguments = ["prepare", "sample", "--warehouse", str(folder / "warehouse.db")]
     sys_argv, sys.argv = sys.argv, [*arguments, "--index", str(folder / "index.db")]
     try:
-        build.main()
+        prepare.main()
     finally:
         sys.argv = sys_argv
     return folder

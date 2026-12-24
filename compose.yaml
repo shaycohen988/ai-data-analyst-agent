@@ -18,15 +18,14 @@ x-healthcheck: &healthcheck
   retries: 12
 
 services:
-  # Runs once, writes the two database files, and exits.
-  build-data:
+  # Runs at every start, writes the two database files if something has changed, and exits.
+  prepare-data:
     build: { context: ., target: jobs }
     command:
       - python
       - -m
-      - jobs.build
+      - jobs.prepare
       - ${DATASET:-sample}
-      - --if-missing
       - --input=/input
       - --warehouse=/warehouse/${DATASET:-sample}/warehouse.db
       - --index=/index/${DATASET:-sample}/index.db
@@ -44,7 +43,7 @@ services:
     volumes: ["warehouse:/warehouse:ro"]
     networks: [private]
     healthcheck: *healthcheck
-    depends_on: { build-data: { condition: service_completed_successfully } }
+    depends_on: { prepare-data: { condition: service_completed_successfully } }
 
   retrieval:
     <<: *locked-down
@@ -54,7 +53,7 @@ services:
     volumes: ["index:/index:ro"]
     networks: [private]
     healthcheck: *healthcheck
-    depends_on: { build-data: { condition: service_completed_successfully } }
+    depends_on: { prepare-data: { condition: service_completed_successfully } }
 
   agent:
     <<: *locked-down
