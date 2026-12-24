@@ -4,8 +4,12 @@ import sqlite3
 
 import pytest
 
+from contracts.agent import Settings
+from evals.dataset import Question
 from evals.grade import Grader
 from evals.report import render
+from evals.reword import kept
+from evals.search import needed_tables, try_search
 from evals.statistics import interval, mcnemar
 
 
@@ -80,3 +84,22 @@ def test_report_counts_only_questions_that_are_always_right():
     records = [record("1", "correct"), record("1", "wrong", 1), record("2", "correct")]
     records.append(record("2", "correct", 1))
     assert "| a | 50.0% |" in render({"a": records})
+
+
+def test_search_is_right_only_if_nothing_is_missing(index):
+    sql = "WITH late AS (SELECT * FROM orders) SELECT count(*) FROM late JOIN customers USING (id)"
+    assert needed_tables(sql) == {"orders", "customers"}
+    definition = "active customer refers to customers.status = 'A'"
+    question = Question("1", "shop", "How many active customers are there?", definition, sql)
+    tables, found, size = try_search(index, question, "both", Settings())
+    assert (tables, found) == (True, True)
+    assert size > 1_000
+    assert try_search(index, question, "both", Settings(tables=0))[:2] == (False, True)
+    assert try_search(index, question, "both", Settings(definitions=0))[:2] == (True, False)
+
+
+def test_a_question_counts_as_reworded_only_if_ordinary_words_change():
+    original = "List the names of events in Paris with an attendance over 20."
+    assert kept(original, original) == (["names", "events", "attendance", "over"], 1)
+    assert kept(original, "Which events in Paris drew more than 20 people?") == (["events"], 0.25)
+    assert kept("Who is Batman?", "Who is Batman?") == ([], 0)  # Nothing in it can change.

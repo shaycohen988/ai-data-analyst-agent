@@ -106,8 +106,14 @@ class Model:
         extra_body = json.loads(env.get("MODEL_EXTRA_BODY") or "{}")
         return cls(http, env.get("MODEL_NAME") or "local", extra_body, system)
 
-    def fill[T: BaseModel](self, form: type[T], request: str, names: list[str]) -> T | None:
-        """The filled form, or None if the model does not manage it in two attempts."""
+    def fill[T: BaseModel](
+        self,
+        form: type[T],
+        request: str,
+        names: list[str],
+        temperatures: tuple[float, ...] = (0, 0.5),
+    ) -> T | None:
+        """The filled form, or None if no attempt succeeds. There is one for each temperature."""
         schema = form.model_json_schema()
         if names:  # The model can only choose from the real column names.
             columns = schema["$defs"]["ColumnText"]["properties"]
@@ -125,7 +131,7 @@ class Model:
             "max_tokens": 1_000,  # Three times what a good reply needs.
             **self.extra_body,
         }
-        for temperature in (0, 0.5):
+        for temperature in temperatures:
             try:
                 response = self.http.post(
                     "/chat/completions", json=body | {"temperature": temperature}

@@ -14,6 +14,7 @@ HOME = Path(__file__).resolve().parent.parent / "data" / "bird"
 WAREHOUSE = HOME / "warehouse.db"
 INDEX = HOME / "index.db"
 QUESTIONS = HOME / "questions.json"
+REWORDED = HOME / "reworded.json"
 
 DEV_SOURCES = {"superhero", "student_club", "financial", "california_schools"}
 # These two reference queries do not finish within 60 seconds, so no answer can be graded.
