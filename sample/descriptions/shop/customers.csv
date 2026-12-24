@@ -1,0 +1,7 @@
+original_column_name,column_name,column_description,data_format,value_description
+customer_id,,unique id of the customer,integer,
+name,,full name,text,
+city,,city in the local spelling,text,
+country,,two-letter country code,text,"DE is Germany, FR France, IT Italy, ES Spain, NL Netherlands"
+signup_date,,date the account was opened,date,
+status,,account status,text,"A is active, P is paused, C is closed"

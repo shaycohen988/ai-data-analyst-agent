@@ -1,0 +1,7 @@
+original_column_name,column_name,column_description,data_format,value_description
+order_id,,unique id of the order,integer,
+customer_id,,customer who placed the order,integer,
+order_date,,date the order was placed,date,
+channel,,where the order was placed,text,
+status,,order status,text,"D is delivered, S is shipped, X is cancelled"
+delivery_days,,days from order to delivery,integer,empty unless the order was delivered

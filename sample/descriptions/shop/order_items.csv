@@ -1,0 +1,5 @@
+original_column_name,column_name,column_description,data_format,value_description
+order_id,,order this line belongs to,integer,
+product_id,,product that was bought,integer,
+quantity,,number of units,integer,
+unit_price,,price per unit in euros at the time of the order,real,

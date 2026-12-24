@@ -1,0 +1,8 @@
+[
+ {"source": "shop", "text": "active customer refers to customers.status = 'A'"},
+ {"source": "shop", "text": "revenue refers to SUM(order_items.quantity * order_items.unit_price) over orders with status = 'D'"},
+ {"source": "shop", "text": "average order value refers to revenue divided by the number of delivered orders"},
+ {"source": "shop", "text": "return rate refers to the share of delivered orders (status = 'D') that appear in the returns table"},
+ {"source": "shop", "text": "late delivery refers to delivery_days > 6"},
+ {"source": "shop", "text": "cancelled order refers to orders.status = 'X'"}
+]
