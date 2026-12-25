@@ -183,7 +183,7 @@ The question does not say which tables exist, what the business terms mean, or h
 | Index | Contents for the benchmark |
 | --- | --- |
 | Tables | 75 tables: names, columns, keys, facts and descriptions. 948 vectors |
-| Definitions | 495 business notes, such as "issuance after transaction means `'POPLATEK PO OBRATU'`" |
+| Definitions | 495 business notes, such as "issuance after transaction means `'POPLATEK PO OBRATU'`". One vector each |
 | Values | About 435,000 distinct text values from 296 columns |
 
 ### Finding the right context
@@ -192,7 +192,7 @@ The full schema with its descriptions is about 125,000 characters, too much to s
 
 - **Words and meaning each fill two of the four places.** Merging both into one ranking lost tables that only one of them finds. "Who is Batman?" shares no word with any table, and only the vectors lead to `superhero`.
 - **Foreign keys add the join tables,** which rarely share words or meaning with the question.
-- **Definitions are found by words only.** Vectors found fewer of the right ones.
+- **Definitions are found both ways too.** Words take three of the five places and meaning two. On the 67 dev questions in other words, this finds the right definition 59 times, against 53 by words alone. On the 160 original dev questions, it is 152 against 153.
 - **The names of all tables are always sent** to the agent. They are short, and they stop it from declining when the first search missed something.
 - **Five tables or fewer are sent in full,** because choosing could only go wrong.
 
@@ -200,13 +200,15 @@ The full schema with its descriptions is about 125,000 characters, too much to s
 
 | Questions | First version | Words | Meaning | Both |
 | --- | --- | --- | --- | --- |
-| 160 dev questions | 85.6% | 93.8% | 91.9% | 92.5% |
-| 67 dev questions in other words | 47.8% | 62.7% | 65.7% | **67.2%** |
+| 160 dev questions | 85.6% | **93.8%** | 85.6% | 91.9% |
+| 67 dev questions in other words | 47.8% | 62.7% | **73.1%** | **73.1%** |
 | 336 test questions, run once | 91.7% | 93.8% | 94.0% | **94.3%** |
 
-- **The descriptions make the difference.** Both searches together beat the first version on test by 11 questions to 2 (p = 0.02), and on reworded questions by 13 to 0.
-- **Embeddings are a small gain that this data cannot prove.** On reworded questions they win 4 and lose 1 against words alone. I had decided beforehand to keep them unless they found over 2 points less there. They also need less text: about 13,800 characters on test, against 17,200 for words alone.
-- **Generated descriptions were as good for search as human ones.** With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.
+The test row was measured when definitions were still searched by words only. It was not measured again, because the test questions are used only once.
+
+- **The descriptions make the difference.** Both searches together beat the first version on test by 11 questions to 2 (p = 0.02), and on reworded questions by 17 to 0.
+- **Embeddings are a small gain that this data cannot prove.** On reworded questions they win 9 and lose 2 against words alone (p = 0.07). On the original dev questions they win 4 and lose 7 (p = 0.55). I had decided beforehand to keep them unless they found over 2 points less on the reworded questions. They also need less text: about 13,800 characters on test, against 17,200 for words alone.
+- **Generated descriptions were as good for search as human ones.** With all human text about the four dev databases hidden, both searches together found 148 of 160, the same as with it. Words alone fell from 150 to 142. This was also measured with definitions searched by words only.
 - **Limits.** The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.
 
 ## Evaluation: is the agent worth it?
@@ -296,7 +298,7 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | Agent loop | **Plain Python**, no framework | Small enough to read and test in full |
 | SQL checks | **sqlglot**, plus SQLite's own compiler | One parses the statement type, the other checks names |
 | Database and search | **SQLite** and its full-text search (FTS5) | The benchmark is SQLite. No servers to run |
-| Embeddings | **bge-small-en-v1.5** with ONNX Runtime, on the processor. Vectors are kept in `index.db` | 67 MB, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database |
+| Embeddings | **bge-small-en-v1.5** with ONNX Runtime, on the processor. Vectors are kept in `index.db` | 67 MB, and the graphics chip stays free. Fewer than 1,500 vectors need no vector database |
 | Web page and charts | One static page, server-sent events, **Vega-Lite** | Shows each step live. Charts are described as data, not code |
 | Traces | **JSON Lines**, one trace id across all services | One request can be followed end to end |
 | Quality | **pytest, ruff, GitHub Actions** | Tests need no model, so CI stays simple |

@@ -1,11 +1,12 @@
 """Searches tables, definitions and stored values in index.db, which `jobs.prepare` creates.
 
-Tables are found in two ways. Words find exact names and terms. Meaning finds what the question says
-differently. Each has places of its own in the result, because one ranking made of both loses tables
-that only one of them finds.
+Tables and definitions are found in two ways. Words find exact names and terms. Meaning finds what
+the question says differently. Each has places of its own in the result, because one ranking made of
+both loses what only one of them finds.
 """
 
 import sqlite3
+from collections.abc import Iterable
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Literal
@@ -45,9 +46,9 @@ class Index:
             self.links: dict[str, list[str]] = {}
             for source, target in db.execute("SELECT source, target FROM links ORDER BY target"):
                 self.links.setdefault(source, []).append(target)
-            vectors = db.execute("SELECT table_id, vector FROM vectors").fetchall()
-        self.owners = np.array([id_ for id_, _ in vectors])
-        self.vectors = np.array([np.frombuffer(vector, np.float32) for _, vector in vectors])
+            self.vectors = _Vectors(db.execute("SELECT table_id, vector FROM vectors"))
+            self.notes = dict(db.execute("SELECT rowid, text FROM definitions"))
+            self.note_vectors = _Vectors(db.execute("SELECT rowid, vector FROM definitions"))
 
     @property
     def table_count(self) -> int:
@@ -59,49 +60,26 @@ class Index:
     def search(
         self, query: str, tables: int = 4, definitions: int = 5, by: By = "both"
     ) -> SearchResponse:
+        by_for_tables = by
         if tables and self.table_count <= self.small:
-            tables, by = self.table_count, "both"
+            tables, by_for_tables = self.table_count, "both"
+        question = self.embedder.question(query)
         with self._connect() as db:
-            by_words = self._by_words(db, query) if by != "meaning" else []
-            by_meaning = self._by_meaning(query) if by != "words" else []
-            for_words = tables if by == "words" else (tables + 1) // 2 if by == "both" else 0
-            chosen = list(dict.fromkeys(by_words[:for_words] + by_meaning))[:tables]
-            notes = self._definitions(db, query)[:definitions]
+            table_ids = _share(
+                tables, by_for_tables, _tables_by_words(db, query), self.vectors.closest(question)
+            )
+            note_ids = _share(
+                definitions, by, _notes_by_words(db, query), self.note_vectors.closest(question)
+            )
+        chosen = [self.names[id_] for id_ in table_ids]
         # Join tables rarely share words with the question. Foreign keys lead to them.
         linked = {link for name in chosen for link in self.links.get(name, [])} - set(chosen)
         return SearchResponse(
             tables=[Table(name=name, schema_text=self.schemas[name]) for name in chosen]
             + [Table(name=n, schema_text=self.schemas[n], linked=True) for n in sorted(linked)],
-            definitions=[Definition(id=id_, text=text) for id_, text in notes],
+            definitions=[Definition(id=id_, text=self.notes[id_]) for id_ in note_ids],
             all_tables=sorted(self.schemas),
         )
-
-    def _definitions(self, db: sqlite3.Connection, query: str) -> list[tuple[int, str]]:
-        """By words only. Searching definitions by meaning found fewer of the right ones."""
-        if not (match := keyword_query(query)):
-            return []
-        return db.execute(
-            """SELECT rowid, text FROM definitions
-               WHERE definitions MATCH ? ORDER BY bm25(definitions), rowid LIMIT 10""",
-            (match,),
-        ).fetchall()
-
-    def _by_words(self, db: sqlite3.Connection, query: str) -> list[str]:
-        if not (match := keyword_query(query)):
-            return []
-        hits = db.execute(
-            f"""SELECT rowid FROM tables WHERE tables MATCH ?
-                ORDER BY bm25(tables, 1, {ABOUT_WEIGHT}), rowid""",
-            (match,),
-        )
-        return [self.names[id_] for (id_,) in hits]
-
-    def _by_meaning(self, query: str) -> list[str]:
-        """All tables. A table is as close as the closest of its columns, names and description."""
-        if not self.names:
-            return []
-        order = np.argsort(-(self.vectors @ self.embedder.question(query)), kind="stable")
-        return list(dict.fromkeys(self.names[id_] for id_ in self.owners[order].tolist()))
 
     def tables(self, names: set[str]) -> list[Table]:
         """Named tables, for the experiment that skips search."""
@@ -158,6 +136,51 @@ class Index:
             for _, id_, value in scored[:limit]
         ]
         return ValuesResponse(matches=matches, exact=any(m.value == text for m in matches))
+
+
+class _Vectors:
+    """Vectors and the ids they belong to. A table has several, a definition has one."""
+
+    def __init__(self, rows: Iterable[tuple[int, bytes]]):
+        rows = list(rows)
+        self.owners = np.array([id_ for id_, _ in rows])
+        self.vectors = np.array([np.frombuffer(vector, np.float32) for _, vector in rows])
+
+    def closest(self, question: np.ndarray) -> list[int]:
+        """All ids, closest first. An id is as close as the closest of its vectors."""
+        if not len(self.owners):
+            return []
+        order = np.argsort(-(self.vectors @ question), kind="stable")
+        return list(dict.fromkeys(self.owners[order].tolist()))
+
+
+def _share(places: int, by: By, by_words: list[int], by_meaning: list[int]) -> list[int]:
+    """Words get half of the places, rounded up. Meaning fills the rest."""
+    if by == "words":
+        return by_words[:places]
+    for_words = (places + 1) // 2 if by == "both" else 0
+    return list(dict.fromkeys(by_words[:for_words] + by_meaning))[:places]
+
+
+def _tables_by_words(db: sqlite3.Connection, query: str) -> list[int]:
+    if not (match := keyword_query(query)):
+        return []
+    hits = db.execute(
+        f"""SELECT rowid FROM tables WHERE tables MATCH ?
+            ORDER BY bm25(tables, 1, {ABOUT_WEIGHT}), rowid""",
+        (match,),
+    )
+    return [id_ for (id_,) in hits]
+
+
+def _notes_by_words(db: sqlite3.Connection, query: str) -> list[int]:
+    if not (match := keyword_query(query)):
+        return []
+    hits = db.execute(
+        "SELECT rowid FROM definitions WHERE definitions MATCH ? ORDER BY bm25(definitions), rowid",
+        (match,),
+    )
+    return [id_ for (id_,) in hits]
 
 
 def _similarity(wanted: str, stored: str) -> float:

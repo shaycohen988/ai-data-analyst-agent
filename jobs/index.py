@@ -1,6 +1,7 @@
 """Builds index.db: descriptions, foreign-key links, definitions and stored values.
 
-Tables can be found by words and by meaning. For the second, every table and column gets a vector.
+Tables and definitions can be found by words and by meaning. For the second, every table, column and
+definition gets a vector.
 """
 
 import json
@@ -25,7 +26,9 @@ CREATE VIRTUAL TABLE tables USING fts5(
 );
 CREATE TABLE vectors (table_id INTEGER, vector BLOB);
 CREATE TABLE links (source TEXT, target TEXT, PRIMARY KEY (source, target));
-CREATE VIRTUAL TABLE definitions USING fts5(body, text UNINDEXED, tokenize = 'porter unicode61');
+CREATE VIRTUAL TABLE definitions USING fts5(
+    body, text UNINDEXED, vector UNINDEXED, tokenize = 'porter unicode61'
+);
 CREATE TABLE value_columns (id INTEGER PRIMARY KEY, table_name TEXT, column_name TEXT);
 CREATE TABLE stored_values (id INTEGER PRIMARY KEY, column_id INTEGER, value TEXT, plain TEXT);
 CREATE VIRTUAL TABLE values_fts USING fts5(
@@ -68,12 +71,15 @@ def build_index(
         _add_links(db, data)
         names = {source.stem for source in sources}
         notes = json.loads(definitions.read_text("utf-8")) if definitions.exists() else []
-        for item in notes:
-            if item["source"] in names:
-                db.execute(
-                    "INSERT INTO definitions (body, text) VALUES (?, ?)",
-                    (words(item["text"]), item["text"]),
-                )
+        notes = [item["text"] for item in notes if item["source"] in names]
+        vectors = embedder.passages(notes)
+        db.executemany(
+            "INSERT INTO definitions (body, text, vector) VALUES (?, ?, ?)",
+            (
+                (words(text), text, vector.tobytes())
+                for text, vector in zip(notes, vectors, strict=True)
+            ),
+        )
         db.execute("CREATE INDEX stored_values_plain ON stored_values (plain)")
         db.execute("CREATE INDEX stored_values_column ON stored_values (column_id)")
         db.execute("INSERT INTO values_fts (rowid, plain) SELECT id, plain FROM stored_values")
