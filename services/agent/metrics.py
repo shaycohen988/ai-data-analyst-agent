@@ -30,20 +30,20 @@ class Metrics:
         self.requests = Counter(
             "agent_requests",  # The library adds `_total`.
             "Finished requests, by how they ended. Cancelled means that the user left before.",
-            ["system", "mode", "outcome", "failure"],
+            ["source", "system", "mode", "outcome", "failure"],
             registry=self.registry,
         )
         self.seconds = Histogram(
             "agent_request_seconds",
             "Time of the whole run. Leaves out the wait for an earlier request.",
-            ["system", "mode", "outcome"],
+            ["source", "system", "mode", "outcome"],
             registry=self.registry,
             buckets=BUCKETS,
         )
         self.tokens = Counter(
             "agent_tokens",
             "Tokens that the model server reported, also for runs that ended early.",
-            ["system", "mode", "kind"],
+            ["source", "system", "mode", "kind"],
             registry=self.registry,
         )
 
@@ -56,7 +56,7 @@ class Metrics:
         usage: Usage,
         failure: Failure | None = None,
     ) -> None:
-        labels = {"system": request.system, "mode": request.mode}
+        labels = {"source": request.source, "system": request.system, "mode": request.mode}
         self.requests.labels(**labels, outcome=outcome, failure=failure or "").inc()
         self.seconds.labels(**labels, outcome=outcome).observe(elapsed_ms / 1000)
         self.tokens.labels(**labels, kind="prompt").inc(usage.prompt_tokens)

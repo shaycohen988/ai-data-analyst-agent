@@ -612,21 +612,22 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <tr>
 <td><code>agent_requests_total</code></td>
 <td>Number of requests</td>
-<td>System, mode, outcome, and the reason if it failed</td>
+<td>Source, system, mode, outcome, and the reason if it failed</td>
 </tr>
 <tr>
 <td><code>agent_request_seconds</code></td>
 <td>Time of the whole run, as a histogram</td>
-<td>System, mode, outcome</td>
+<td>Source, system, mode, outcome</td>
 </tr>
 <tr>
 <td><code>agent_tokens_total</code></td>
 <td>Tokens that the model server reported</td>
-<td>System, mode, and prompt or completion</td>
+<td>Source, system, mode, and prompt or completion</td>
 </tr>
 </tbody>
 </table>
 <ul>
+<li><strong>Evaluation runs are kept apart from real use.</strong> Each request has a <code>source</code>, which is <code>user</code> unless it says <code>evaluation</code>. The evaluation runner does. Without it, hundreds of benchmark questions would be mixed with real ones.</li>
 <li><strong>A user who leaves counts as <code>cancelled</code>,</strong> with the time and tokens used until then. Otherwise the slow runs that people give up on would disappear from the numbers.</li>
 <li><strong>The time is the one shown on the page.</strong> It leaves out the wait for an earlier request.</li>
 <li><strong>A request that is refused as invalid is not counted.</strong></li>
@@ -842,7 +843,7 @@ tests/                 all tests, with a scripted fake model
 compose.yaml           all containers, compose.fake.yaml adds a scripted model
 start.ps1              starts the model and the app on Windows
 </code></pre></div>
-<p>Services share only <code>contracts</code> and never import each other's code. The evaluation calls the agent service over HTTP, exactly like the web page. Reference answers are never mounted into any service.</p>
+<p>Services share only <code>contracts</code> and never import each other's code. The evaluation calls the agent service over HTTP like the web page, and only marks its requests as <code>evaluation</code>. Reference answers are never mounted into any service.</p>
 <p><strong>Quick start.</strong> The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:</p>
 <div class="code"><button data-copy>Copy</button><pre><code class="language-text">cp .env.example .env     # model address, name and key
 docker compose up        # starts with the sample database

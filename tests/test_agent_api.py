@@ -164,3 +164,22 @@ def test_metrics_keep_the_tokens_of_a_user_who_leaves(service):
     assert metric(service, "agent_request_seconds_count", outcome="cancelled") == 1
     assert metric(service, "agent_tokens_total", kind="prompt") == 10
     assert metric(service, "agent_tokens_total", kind="completion") == 5
+
+
+def test_metrics_split_real_use_from_evaluation(service):
+    asyncio.run(post(service, QUESTION))
+    for _ in range(2):
+        asyncio.run(post(service, QUESTION | {"source": "evaluation"}))
+    for name, of_one_request in {
+        "agent_requests_total": 1,
+        "agent_request_seconds_count": 1,
+        "agent_tokens_total": 15,
+    }.items():
+        assert metric(service, name, source="user") == of_one_request
+        assert metric(service, name, source="evaluation") == 2 * of_one_request
+        assert metric(service, name) == 3 * of_one_request
+
+
+def test_an_unknown_source_is_refused(service):
+    assert asyncio.run(post(service, QUESTION | {"source": "robot"})).status_code == 422
+    assert metric(service, "agent_requests_total") == 0

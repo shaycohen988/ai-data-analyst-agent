@@ -1,15 +1,20 @@
 """The grader decides every number in the results, so it is tested like the services are."""
 
 import sqlite3
+import sys
+from types import SimpleNamespace
 
 import pytest
+from starlette.testclient import TestClient
 
+from evals import dataset, run
 from evals.dataset import Question
 from evals.grade import Grader
 from evals.report import render
 from evals.reword import kept
 from evals.search import FirstVersion, judge, needed_tables
 from evals.statistics import interval, mcnemar
+from services.agent.api import create_app
 
 
 @pytest.fixture
@@ -109,3 +114,18 @@ def test_a_question_counts_as_reworded_only_if_ordinary_words_change():
     assert kept(original, original) == (["names", "events", "attendance", "over"], 1)
     assert kept(original, "Which events in Paris drew more than 20 people?") == (["events"], 0.25)
     assert kept("Who is Batman?", "Who is Batman?") == ([], 0)  # Nothing in it can change.
+
+
+def test_the_runner_marks_its_requests_as_evaluation(lab, tmp_path, monkeypatch):
+    clients = lab.clients(lambda _body: ("decline", {"reason": "No data."}))
+    service = TestClient(create_app(clients, lab.traces, "bird"))
+    question = Question("1", "shop", "Who took sick leave?", "", "SELECT 1")
+    monkeypatch.setattr(run, "httpx2", SimpleNamespace(Client=lambda **_options: service))
+    monkeypatch.setattr(run, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(dataset, "load", lambda _split: [question])
+    monkeypatch.setattr(dataset, "checksum", lambda: "none")
+    monkeypatch.setattr(sys, "argv", ["run", "dev", "--system", "agent", "--name", "marked"])
+    run.main()
+    page = service.get("/metrics").text
+    assert 'source="evaluation"' in page
+    assert 'source="user"' not in page

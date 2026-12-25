@@ -279,10 +279,11 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 
 | Metric | Shows | Split by |
 | --- | --- | --- |
-| `agent_requests_total` | Number of requests | System, mode, outcome, and the reason if it failed |
-| `agent_request_seconds` | Time of the whole run, as a histogram | System, mode, outcome |
-| `agent_tokens_total` | Tokens that the model server reported | System, mode, and prompt or completion |
+| `agent_requests_total` | Number of requests | Source, system, mode, outcome, and the reason if it failed |
+| `agent_request_seconds` | Time of the whole run, as a histogram | Source, system, mode, outcome |
+| `agent_tokens_total` | Tokens that the model server reported | Source, system, mode, and prompt or completion |
 
+- **Evaluation runs are kept apart from real use.** Each request has a `source`, which is `user` unless it says `evaluation`. The evaluation runner does. Without it, hundreds of benchmark questions would be mixed with real ones.
 - **A user who leaves counts as `cancelled`,** with the time and tokens used until then. Otherwise the slow runs that people give up on would disappear from the numbers.
 - **The time is the one shown on the page.** It leaves out the wait for an earlier request.
 - **A request that is refused as invalid is not counted.**
@@ -388,7 +389,7 @@ compose.yaml           all containers, compose.fake.yaml adds a scripted model
 start.ps1              starts the model and the app on Windows
 ```
 
-Services share only `contracts` and never import each other's code. The evaluation calls the agent service over HTTP, exactly like the web page. Reference answers are never mounted into any service.
+Services share only `contracts` and never import each other's code. The evaluation calls the agent service over HTTP like the web page, and only marks its requests as `evaluation`. Reference answers are never mounted into any service.
 
 **Quick start.** The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:
 

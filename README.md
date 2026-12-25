@@ -234,7 +234,7 @@ uv run ruff check .
 | `tests/` | All tests, with a scripted model |
 | `docs/` | The design document |
 
-**Metrics.** http://localhost:8300/metrics shows how requests ended since the app started, in the Prometheus text format: answered, declined, failed with the reason, or cancelled because the user left. It also shows how long the runs took and how many tokens they used. Everything is split by system and by kind of request. The page holds no questions and no results. The counts start at zero when the app restarts, and nothing collects them. The traces are the lasting record.
+**Metrics.** http://localhost:8300/metrics shows how requests ended since the app started, in the Prometheus text format: answered, declined, failed with the reason, or cancelled because the user left. It also shows how long the runs took and how many tokens they used. Everything is split by system, by kind of request, and by `source`, which keeps evaluation runs apart from real use. The page holds no questions and no results. The counts start at zero when the app restarts, and nothing collects them. The traces are the lasting record.
 
 **Traces.** Every step of every request is one JSON line: `docker compose exec agent sh -c 'cat /traces/*.jsonl'`.
 

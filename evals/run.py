@@ -84,6 +84,7 @@ def main() -> None:
             request = AskRequest(
                 question=question.text,
                 system=args.system,
+                source="evaluation",
                 settings=Settings(
                     temperature=args.temperature,
                     **({"definitions": 0} if args.context == "no-definitions" else {}),
