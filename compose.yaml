@@ -71,6 +71,7 @@ services:
     environment:
       DATASET: ${DATASET:-sample}
       TRACES_PATH: /traces
+      MODEL_CONTEXT_TOKENS: ${MODEL_CONTEXT_TOKENS:-24576}
       <<: *model
     volumes: ["traces:/traces"]
     ports: ["127.0.0.1:${PORT:-8300}:8000"]

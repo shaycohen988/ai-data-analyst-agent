@@ -12,6 +12,9 @@ from contracts.agent import Usage
 from contracts.retrieval import SearchRequest, SearchResponse, ValuesRequest, ValuesResponse
 from contracts.sql import RunRequest, RunResponse
 
+CONTEXT_TOKENS = 24_576  # Unless a setting says otherwise.
+MAX_REPLY_TOKENS = 2_048
+
 
 class Unavailable(Exception):
     """A service did not answer, even after one retry."""
@@ -89,10 +92,22 @@ class Reply:
 class ModelClient:
     """Any server with an OpenAI-compatible chat API."""
 
-    def __init__(self, client: openai.OpenAI, name: str, extra_body: dict | None = None):
+    def __init__(
+        self,
+        client: openai.OpenAI,
+        name: str,
+        extra_body: dict | None = None,
+        context_tokens: int = CONTEXT_TOKENS,
+    ):
         self.client = client
         self.name = name
         self.extra_body = extra_body or {}
+        self.context_tokens = context_tokens
+
+    @property
+    def prompt_limit(self) -> int:
+        """What is left of the window for the prompt."""
+        return self.context_tokens - MAX_REPLY_TOKENS
 
     def reply(
         self, messages: list[dict], temperature: float, tools: list[dict] | None = None
@@ -103,7 +118,7 @@ class ModelClient:
                 model=self.name,
                 messages=messages,
                 temperature=temperature,
-                max_tokens=2_048,
+                max_tokens=MAX_REPLY_TOKENS,
                 extra_body=self.extra_body,
                 **options,
             )

@@ -293,6 +293,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Malformed calls crashing the run</td>
 </tr>
 <tr>
+<td>Old results are shortened before the prompt outgrows the context window</td>
+<td>Long runs failing at the model server</td>
+</tr>
+<tr>
 <td>Read-only database with an allow-list</td>
 <td>Changed or leaked data</td>
 </tr>
@@ -312,6 +316,16 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </table>
 <p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, <code>run_query</code> adds the warning about missing values to the result, and <code>finish</code> checks the claims.</p>
 <p><strong>Text in the database is untrusted.</strong> A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.</p>
+<p><strong>Long conversations are shortened.</strong> The model server refuses a prompt that does not fit its context window. The limit is a setting, <code>MODEL_CONTEXT_TOKENS</code>, and 2,048 tokens of it are reserved for the reply. When the next prompt of the agent would not fit, code shortens old results until the prompt fills about 60% of the window. It frees that much at once because llama.cpp reads everything after the first change again.</p>
+<ul>
+<li><strong>Query results go first, starting with the oldest.</strong> What remains is the column names, the first 3 rows, the number of rows, and a note.</li>
+<li><strong>Schemas from <code>find_tables</code> go only if the prompt still does not fit,</strong> because a small model may invent column names when a schema disappears. The names of the tables remain.</li>
+<li><strong>The system prompt, the first message, every plan and the last step stay whole.</strong> There is one exception: a newest result that is too big for the room that is left keeps the rows that fit.</li>
+<li><strong>The model can ask again.</strong> A shortened call may be made once more before it counts as repeated, and <code>find_tables</code> shows a shortened table again.</li>
+<li><strong>The size is the last count of the model server plus an estimate</strong> for what was added or shortened since. The estimate is one token per 2 characters, or more in other alphabets, which is meant to be too high rather than too low. If the prompt still seems too long after everything was shortened, it is sent anyway, because only the server knows for sure.</li>
+<li><strong>Only the conversation with the model changes.</strong> Claims, charts, the answer and the page use the full results. The trace has one <code>shortened</code> event each time, with the results concerned and the size before and after.</li>
+</ul>
+<p>Only the agent does this. The single call and the fixed pipeline send their prompts as they are.</p>
 </div></section>
 
 <section class="band field" id="answers"><div class="in">
@@ -597,6 +611,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Step limit reached</td>
 <td><code>failed</code>, with the trace</td>
 </tr>
+<tr>
+<td>Prompt too long for the model</td>
+<td>The agent shortens old results first. If the server still refuses the prompt, <code>failed</code></td>
+</tr>
 </tbody>
 </table>
 <p><strong><code>GET /metrics</code> on the agent service shows how requests end and what they cost,</strong> in the Prometheus text format.</p>
@@ -801,6 +819,7 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
+    conversation.py    what the agent's model is sent: context window, repeated calls
     tools.py           tool definitions, argument validation, claim checks
     gate.py            checks on the final query of a question
     run.py             state of one request
@@ -845,14 +864,14 @@ start.ps1              starts the model and the app on Windows
 </code></pre></div>
 <p>Services share only <code>contracts</code> and never import each other's code. The evaluation calls the agent service over HTTP like the web page, and only marks its requests as <code>evaluation</code>. Reference answers are never mounted into any service.</p>
 <p><strong>Quick start.</strong> The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:</p>
-<div class="code"><button data-copy>Copy</button><pre><code class="language-text">cp .env.example .env     # model address, name and key
+<div class="code"><button data-copy>Copy</button><pre><code class="language-text">cp .env.example .env     # model address, name, key and context window
 docker compose up        # starts with the sample database
 </code></pre></div>
 <p>To see the page without any model, <code>compose.fake.yaml</code> adds a scripted one that replies to the example questions.</p>
 <p><strong>Tests</strong> run without a model:</p>
 <ul>
 <li><strong>SQL service:</strong> writes, <code>ATTACH</code>, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and <code>EXPLAIN DELETE</code> compiles.</li>
-<li><strong>Agent rules</strong>, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline.</li>
+<li><strong>Agent rules</strong>, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation that outgrows the context window.</li>
 <li><strong>Charts:</strong> each result shape gets the right chart.</li>
 <li><strong>Preparing data:</strong> only what has changed is done again, and text from people always wins.</li>
 <li><strong>Search:</strong> words and meaning each keep their own places, and foreign keys add the join tables.</li>

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from contracts.agent import Answer, Claim, Mode
 from services.agent import answer, charts, gate, prompts
 from services.agent.clients import SearchUnavailable, ToolCall
+from services.agent.conversation import Shown
 from services.agent.run import Run
 
 
@@ -22,6 +23,8 @@ class Outcome:
     ok: bool = True
     answer: Answer | None = None  # Set when the tool ends the run.
     may_repeat: bool = False  # The same call can succeed next time, so it is not a loop.
+    # What the text starts with, so that the conversation can show less of it later.
+    shows: Shown | None = None
 
 
 class FindTables(BaseModel):
@@ -71,13 +74,13 @@ def find_tables(run: Run, args: FindTables) -> Outcome:
         return Outcome("Search is unavailable. Continue without it.", ok=False, may_repeat=True)
     new = run.remember(found)
     if not new.tables and not new.definitions:
-        everything = run.tables.keys() >= set(found.all_tables)
+        everything = run.tables.keys() - run.hidden >= set(found.all_tables)
         shown = "The whole database" if everything else "What comes closest"
         return Outcome(
             f"Nothing new. {shown} is already shown above. To look for a name or another value, "
             "use find_values. If the question needs data that is not there, call decline."
         )
-    return Outcome(prompts.knowledge(new))
+    return Outcome(prompts.knowledge(new), shows=new)
 
 
 def find_values(run: Run, args: FindValues) -> Outcome:
@@ -97,11 +100,12 @@ def run_query(run: Run, args: RunQuery) -> Outcome:
     response = run.sql(args.sql)
     if response.error:
         return Outcome(f"Error: {gate.explain(response.error)}", ok=False)
-    text = prompts.show_result(run.keep(args.sql, response))
+    result = run.keep(args.sql, response)
+    text = prompts.show_result(result)
     # In a question, submit makes this check. The queries of an investigation are never submitted.
     if run.request.mode == "investigation" and (missing := gate.missing_values(run, response)):
         text += f"\n\nCheck this first: {' '.join(missing)}"
-    return Outcome(text)
+    return Outcome(text, shows=result)
 
 
 def submit(run: Run, args: Submit) -> Outcome:

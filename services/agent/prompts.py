@@ -10,6 +10,7 @@ from contracts.sql import Cell
 VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:8]
 
 MAX_ROWS = 20
+KEPT_ROWS = 3  # Of an old result, once the conversation gets too long.
 MAX_CELL = 100
 MAX_NAMES = 300
 
@@ -96,9 +97,13 @@ def question(text: str, found: SearchResponse, can_search: bool = False) -> str:
     return "\n\n".join([*parts, f"Question: {text}"])
 
 
-def knowledge(found: SearchResponse) -> str:
+def knowledge(found: SearchResponse, shortened: bool = False) -> str:
+    """Tables and definitions. `shortened` leaves only the names of the tables."""
     parts = []
-    if found.tables:
+    if found.tables and shortened:
+        names = ", ".join(table.name for table in found.tables)
+        parts.append(f"Tables: {names}\n(shortened to save space, find_tables shows the columns)")
+    elif found.tables:
         parts.append("Schema:\n" + "\n\n".join(table.schema_text for table in found.tables))
     if found.definitions:
         notes = "\n".join(f"- {definition.text}" for definition in found.definitions)
@@ -110,12 +115,16 @@ def describe(text: str, result: QueryResult) -> list[dict]:
     return messages(DESCRIBER, f"Question: {text}\n\n{show_result(result)}")
 
 
-def show_result(result: QueryResult) -> str:
+def show_result(result: QueryResult, shortened_to: int | None = None) -> str:
+    """The first rows. `shortened_to` keeps fewer of them, and says so."""
+    kept = MAX_ROWS if shortened_to is None else shortened_to
     count = f"more than {len(result.rows)}" if result.truncated else str(len(result.rows))
     lines = [f"Result {result.id}, {count} row{'' if count == '1' else 's'}:"]
     lines.append(" | ".join(result.columns))
-    lines += [" | ".join(_cell(cell) for cell in row) for row in result.rows[:MAX_ROWS]]
-    if len(result.rows) > MAX_ROWS:
+    lines += [" | ".join(_cell(cell) for cell in row) for row in result.rows[:kept]]
+    if shortened_to is not None:
+        lines.append(f"(shortened to save space, rows still shown: {kept})")
+    elif len(result.rows) > MAX_ROWS:
         lines.append(f"(only the first {MAX_ROWS} are shown)")
     return "\n".join(lines)
 

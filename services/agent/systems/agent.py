@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from services.agent import prompts, tools
 from services.agent.clients import ToolCall
+from services.agent.conversation import Conversation
 from services.agent.run import Run, Solution
 from services.agent.systems.common import first_search
 
@@ -18,15 +19,14 @@ def solve(run: Run) -> Solution:
     mode = run.request.mode
     system = prompts.AGENT if mode == "question" else prompts.INVESTIGATOR
     first = prompts.question(run.request.question, found, can_search=True)
-    messages = prompts.messages(system, first)
     allowed = tools.names(mode)
-    schemas = tools.schemas(allowed)
-    seen: set[tuple[str, str]] = set()
+    conversation = Conversation(run, system, first, tools.schemas(allowed))
     warned_about_repeating = False
 
     for steps_left in range(MAX_STEPS[mode] - 1, -1, -1):
+        repeat_key = None  # Set if making the same call again would be a loop.
         started = time.perf_counter()
-        reply = run.ask_model(messages, schemas)
+        reply = conversation.ask()
         call = reply.call or ToolCall("none", "{}")
         arguments = (
             tools.parse(call, allowed) if reply.call else "Every reply must call one of the tools."
@@ -35,7 +35,7 @@ def solve(run: Run) -> Solution:
         if isinstance(arguments, str):
             run.invalid_calls += 1
             outcome = tools.Outcome(f"Invalid call. {arguments}", ok=False)
-        elif (key := (call.name, arguments.model_dump_json())) in seen:
+        elif conversation.repeats(key := (call.name, arguments.model_dump_json())):
             if warned_about_repeating:
                 outcome = tools.Outcome("Repeated again.", ok=False)
                 yield _record(run, call, arguments, outcome, started)
@@ -47,13 +47,14 @@ def solve(run: Run) -> Solution:
             )
         else:
             outcome = tools.TOOLS[call.name].function(run, arguments)
-            if not outcome.may_repeat:
-                seen.add(key)
+            repeat_key = None if outcome.may_repeat else key
 
         yield _record(run, call, arguments, outcome, started)
         if outcome.answer:
             return outcome.answer
-        messages += _exchange(len(messages), reply.text, reply.call, outcome.text, steps_left)
+        number = len(conversation.messages)
+        exchange = _exchange(number, reply.text, reply.call, outcome.text, steps_left)
+        conversation.add(exchange, call=repeat_key, shows=outcome.shows)
     return run.failed("step_limit")
 
 

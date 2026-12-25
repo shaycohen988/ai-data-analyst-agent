@@ -49,6 +49,7 @@ class Run:
         self.started = time.perf_counter()
         self.steps: list[Step] = []
         self.tables: dict[str, Table] = {}
+        self.hidden: set[str] = set()  # Tables that were found, but whose schema was shortened.
         self.definitions: dict[int, Definition] = {}
         self.queries: dict[str, QueryResult] = {}
         self.charts: list[Chart] = []
@@ -65,12 +66,14 @@ class Run:
         return self.clients.retrieval.search(request, self.trace.trace_id)
 
     def remember(self, found: SearchResponse) -> SearchResponse:
-        """Keeps what was found for the answer, and returns only what is new."""
+        """Keeps what was found for the answer, and returns only what the model does not see yet."""
+        visible = self.tables.keys() - self.hidden
         new = SearchResponse(
-            tables=[t for t in found.tables if t.name not in self.tables],
+            tables=[t for t in found.tables if t.name not in visible],
             definitions=[d for d in found.definitions if d.id not in self.definitions],
         )
         self.tables |= {table.name: table for table in new.tables}
+        self.hidden -= {table.name for table in new.tables}
         self.definitions |= {definition.id: definition for definition in new.definitions}
         return new
 

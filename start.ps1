@@ -5,11 +5,15 @@ param([ValidateSet('4b', '9b', 'stop')][string]$Model = '4b')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+# One number for the model server and the app, so that they cannot differ.
+$contextTokens = 24576
+
 # Only a server that was started from this folder's models is ever stopped.
 $ours = Get-CimInstance Win32_Process -Filter "Name = 'llama-server.exe'" |
     Where-Object { $_.CommandLine -like '*data\models\Qwen3.5-*' }
 $name = "qwen3.5-$Model"
-if ($ours -and $ours.CommandLine -notlike "*--alias $name *") {
+$same = "*--alias $name * -c $contextTokens *"
+if ($ours -and $ours.CommandLine -notlike $same) {
     $ours | ForEach-Object { Stop-Process -Id $_.ProcessId }
     $ours = $null
 }
@@ -25,7 +29,7 @@ if (-not $ours) {
         $server = (Get-Item $packages -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
     }
     if (-not $server) { throw 'llama.cpp is missing. Run: winget install ggml.llamacpp' }
-    $options = "-m $file --alias $name --port 8080 -np 1 -c 24576 -ngl all --reasoning off --no-mmproj"
+    $options = "-m $file --alias $name --port 8080 -np 1 -c $contextTokens -ngl all --reasoning off --no-mmproj"
     Start-Process $server $options -WindowStyle Minimized
 }
 
@@ -38,6 +42,7 @@ while ($true) {
     }
 }
 $env:MODEL_NAME = $name
+$env:MODEL_CONTEXT_TOKENS = $contextTokens
 # The services read the database files when they start, so they start again after new data.
 docker compose up --detach --build --force-recreate --wait agent
 if ($LASTEXITCODE) { throw 'The app did not start.' }

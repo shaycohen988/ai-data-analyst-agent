@@ -129,6 +129,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 | At most 8 steps for a question, 20 for an investigation | Endless loops |
 | The first repeated call gets a warning, the second ends the run | Getting stuck |
 | Tool arguments are validated | Malformed calls crashing the run |
+| Old results are shortened before the prompt outgrows the context window | Long runs failing at the model server |
 | Read-only database with an allow-list | Changed or leaked data |
 | 10 seconds and 100 rows per query. A single long built-in function can exceed the time | Runaway queries |
 | Every claim in an investigation names the query behind it | Unsupported conclusions |
@@ -137,6 +138,17 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 **The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, `run_query` adds the warning about missing values to the result, and `finish` checks the claims.
 
 **Text in the database is untrusted.** A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.
+
+**Long conversations are shortened.** The model server refuses a prompt that does not fit its context window. The limit is a setting, `MODEL_CONTEXT_TOKENS`, and 2,048 tokens of it are reserved for the reply. When the next prompt of the agent would not fit, code shortens old results until the prompt fills about 60% of the window. It frees that much at once because llama.cpp reads everything after the first change again.
+
+- **Query results go first, starting with the oldest.** What remains is the column names, the first 3 rows, the number of rows, and a note.
+- **Schemas from `find_tables` go only if the prompt still does not fit,** because a small model may invent column names when a schema disappears. The names of the tables remain.
+- **The system prompt, the first message, every plan and the last step stay whole.** There is one exception: a newest result that is too big for the room that is left keeps the rows that fit.
+- **The model can ask again.** A shortened call may be made once more before it counts as repeated, and `find_tables` shows a shortened table again.
+- **The size is the last count of the model server plus an estimate** for what was added or shortened since. The estimate is one token per 2 characters, or more in other alphabets, which is meant to be too high rather than too low. If the prompt still seems too long after everything was shortened, it is sent anyway, because only the server knows for sure.
+- **Only the conversation with the model changes.** Claims, charts, the answer and the page use the full results. The trace has one `shortened` event each time, with the results concerned and the size before and after.
+
+Only the agent does this. The single call and the fixed pipeline send their prompts as they are.
 
 ## Answers and charts
 
@@ -274,6 +286,7 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | SQL service down | `failed`. An unchecked query is never presented as an answer |
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |
+| Prompt too long for the model | The agent shortens old results first. If the server still refuses the prompt, `failed` |
 
 **`GET /metrics` on the agent service shows how requests end and what they cost,** in the Prometheus text format.
 
@@ -346,6 +359,7 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
+    conversation.py    what the agent's model is sent: context window, repeated calls
     tools.py           tool definitions, argument validation, claim checks
     gate.py            checks on the final query of a question
     run.py             state of one request
@@ -394,7 +408,7 @@ Services share only `contracts` and never import each other's code. The evaluati
 **Quick start.** The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:
 
 ```text
-cp .env.example .env     # model address, name and key
+cp .env.example .env     # model address, name, key and context window
 docker compose up        # starts with the sample database
 ```
 
@@ -403,7 +417,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 **Tests** run without a model:
 
 - **SQL service:** writes, `ATTACH`, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and `EXPLAIN DELETE` compiles.
-- **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline.
+- **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation that outgrows the context window.
 - **Charts:** each result shape gets the right chart.
 - **Preparing data:** only what has changed is done again, and text from people always wins.
 - **Search:** words and meaning each keep their own places, and foreign keys add the join tables.

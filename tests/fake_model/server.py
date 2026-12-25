@@ -14,25 +14,30 @@ from fastapi import FastAPI, Request
 Reply = str | tuple[str, dict]  # Text, or a tool name with its arguments.
 
 
-def create_app(reply: Callable[[dict], Reply]) -> FastAPI:
+def create_app(
+    reply: Callable[[dict], Reply], count_prompt: Callable[[dict], int | None] = lambda _: 10
+) -> FastAPI:
+    """Without a number from `count_prompt`, the reply says nothing about tokens."""
     app = FastAPI(title="Scripted model")
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request) -> dict:
-        answer = reply(await request.json())
+        body = await request.json()
+        answer, prompt = reply(body), count_prompt(body)
         message = {"role": "assistant", "content": answer if isinstance(answer, str) else None}
         if not isinstance(answer, str):
             name, arguments = answer
             sent = arguments if isinstance(arguments, str) else json.dumps(arguments)
             function = {"name": name, "arguments": sent}
             message["tool_calls"] = [{"id": "x", "type": "function", "function": function}]
+        usage = {"completion_tokens": 5, "prompt_tokens": prompt, "total_tokens": (prompt or 0) + 5}
         return {
             "id": "scripted",
             "object": "chat.completion",
             "created": 0,
             "model": "scripted",
             "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            "usage": None if prompt is None else usage,
         }
 
     return app
