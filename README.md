@@ -27,43 +27,55 @@ There are two kinds of request:
 
 ## Quick start
 
-### Without a model
+You need [Docker](https://docs.docker.com/get-started/get-docker/), [Ollama](https://ollama.com/download) and a SQLite database to ask about. Ollama runs the model on your own computer.
 
-You need Docker. This starts the app with a small invented shop database and **scripted replies instead of a model**, so it only knows the four example questions on the page:
-
-```sh
-docker compose --env-file .env.example -f compose.yaml -f compose.fake.yaml up --build
-```
-
-Open http://localhost:8300.
-
-### With a local Qwen model on Windows
-
-One command starts both the model and the app:
-
-```powershell
-winget install ggml.llamacpp
-# Put Qwen3.5-4B-Q4_K_M.gguf (2.7 GB) in data\models, from
-# https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
-.\start.ps1             # stop everything with: .\start.ps1 stop
-```
-
-### With any other model
-
-Any server with an OpenAI-compatible chat API that supports tool calls will do, local or hosted:
+**1. Get the model** (3.3 GB):
 
 ```sh
-cp .env.example .env    # then set the address and name of the model
+ollama pull qwen3.5:4b-q4_K_M
+```
+
+**2. Give it more room to read.** On most computers, Ollama reads only 4,096 tokens at a time, which is too little for the description of a larger database. Save these two lines in a file called `Modelfile`:
+
+```
+FROM qwen3.5:4b-q4_K_M
+PARAMETER num_ctx 24576
+```
+
+Then create a model with this setting. It is called `analyst` and shares the files of the first one:
+
+```sh
+ollama create analyst -f Modelfile
+```
+
+**3. Add your database.** Put the `.sqlite`, `.sqlite3` or `.db` file in `data/mydata/input/sources/`.
+
+**4. Write the settings.** Run `cp .env.example .env`, then change these lines in `.env`:
+
+```sh
+MODEL_URL=http://host.docker.internal:11434/v1
+MODEL_NAME=analyst
+MODEL_EXTRA_BODY={"reasoning_effort": "none"}
+DATASET=mydata
+```
+
+`reasoning_effort` turns off the model's long thinking before each step.
+
+**5. Start the app:**
+
+```sh
 docker compose up --build
 ```
+
+Open http://localhost:8300. The first start takes longer, because the model first describes your tables. If the app does not start, `docker compose logs prepare-data` says why.
+
+On Linux, Ollama must also accept connections from containers. After step 2, set `OLLAMA_HOST=172.17.0.1` for the Ollama service, as [its FAQ](https://docs.ollama.com/faq) explains.
 
 ## Use your own data
 
 Any SQLite database works, and no code has to change.
 
-1. Choose a name, such as `mydata`, and put one or more `.sqlite`, `.sqlite3` or `.db` files in `data/mydata/input/sources/`.
-2. Set `DATASET=mydata` in `.env`.
-3. Start the app as above. If it does not start, `docker compose logs prepare-data` says why.
+`mydata` in the [quick start](#quick-start) is only a name. To add another database, make another folder in `data/` and set `DATASET` in `.env` to its name. A folder can hold several database files.
 
 **The model describes your data.** At the first start, it writes what every table and column means, and which other words people use for them. This takes about half a minute per table with the local 4B model, and happens only once. `docker compose logs -f prepare-data` shows how far it is. The text is in `data/mydata/generated/descriptions.json`. Read it when you like and correct what is wrong: your changes are used at the next start and never overwritten. Delete an entry to have it written again. A small model guesses wrong when a name is cryptic, so the model that answers sees each explanation of a column as "probably". Once you have checked a table, add `"checked": true` to its entry.
 
@@ -84,7 +96,7 @@ status,kind of patient,"R is regular, N is new, X has left"
 
 **Good to know**
 
-- The app works on a copy, and your files are never changed. After changing them, start the app again with `.\start.ps1` or `docker compose up --build --force-recreate`. It notices the change and prepares the data again.
+- The app works on a copy, and your files are never changed. After changing them, start the app again with `docker compose up --build --force-recreate`. It notices the change and prepares the data again.
 - Several files are merged into one database, so they cannot share a table name.
 - Views and full-text indexes are left out.
 - Related tables are found through foreign keys, so declare them where you can.

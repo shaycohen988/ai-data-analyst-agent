@@ -18,7 +18,7 @@ if ($Model -eq 'stop') { docker compose down; return }
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 if (-not $ours) {
     $file = "data\models\Qwen3.5-$($Model.ToUpper())-Q4_K_M.gguf"
-    if (-not (Test-Path $file)) { throw "$file is missing. The README says where to get it." }
+    if (-not (Test-Path $file)) { throw "$file is missing. Get it from https://huggingface.co/unsloth/Qwen3.5-$($Model.ToUpper())-GGUF" }
     $server = (Get-Command llama-server -ErrorAction SilentlyContinue).Source
     if (-not $server) {
         $packages = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\ggml.llamacpp*\llama-server.exe"
