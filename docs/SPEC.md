@@ -1,6 +1,6 @@
 # AI data analyst agent: spec and architecture
 
-Status, 2026-12-25: milestones M1 to M5 are built, and the app runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has not, so there are no accuracy results.
+Status, 2026-12-25: the app is built and runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has not, so there are no accuracy results.
 
 ## Summary
 
@@ -15,7 +15,7 @@ It handles two kinds of request:
 
 **Research question:** when does a task need an agent, and when is a fixed pipeline enough?
 
-The project should prove two things in an interview: the agent is reliable by design, and its value is measured against simpler systems.
+The project should show two things: the agent is reliable by design, and its value can be measured against simpler systems.
 
 <!-- page: skip -->
 ## Worked examples
@@ -50,14 +50,14 @@ The model's steps are scripted by hand to show the design. Search results and qu
 | Decision | Choice | Reason |
 | --- | --- | --- |
 | Main system | **Tool-using agent**, with a single call and a fixed pipeline as baselines | Shows the agent, and shows whether it is worth its cost |
-| Scope | **Questions, charts and investigations.** Memory last, and only if time allows | Investigations are what make an agent necessary |
+| Scope | **Questions, charts and investigations** | Investigations are what make an agent necessary |
 | Database | **One warehouse** made of the 11 BIRD databases | Large enough that search is necessary, and it comes with reference answers |
 | Context | **The model describes the data once**, when it is prepared. People can correct it, and their own text always wins | Names alone say little, and nobody has written descriptions for most databases |
 | Retrieval | **By words and by meaning**, with places of its own for each | Words find exact terms, embeddings find other wording. One merged ranking found less |
-| Model | **Start with Qwen3.5-4B.** Choose between 4B and 9B on the dev questions | Published tool-use scores disagree on which is better |
+| Model | **Qwen3.5-4B by default.** `start.ps1` can also start the 9B | Published tool-use scores disagree on which is better |
 | Services | **Three of our own** (Agent, Retrieval, SQL) plus the model server | Each owns its own data, and only one can open the database |
 | MCP | **Not used** | Our agent uses plain HTTP. We own both ends, so MCP between them would add a layer and gain nothing |
-| Order of work | **Build first, evaluate after** | The model check comes once the code is ready. The risk is stated under Milestones |
+| Order of work | **Build first, evaluate after** | The model check comes once the code is ready. The cost is stated under Risks |
 
 **Not included:** changing data, databases other than SQLite, multi-turn conversation, user accounts, multiple agents, and fine-tuning.
 
@@ -96,18 +96,16 @@ The model's steps are scripted by hand to show the design. Search results and qu
 - **Direct calls, private network.** Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.
 - **A job, not a service, prepares the data.** It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote.
 
-**Planned for M8:** Retrieval also gets `/facts` and its own `memory.db`.
-
 **What the split costs.** More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.
 
 ## Agent flow: the model chooses the route, code decides what is allowed
 
 ```diagram-flow
- request ─► Search (code) ─► Agent (model picks each step) ◄──► Tools
-                                │  ▲
-                         submit │  │ rejected, with the reason
-                                ▼  │
-                              Gate (code) ─► Run query ─► Answer: text, chart, SQL
+ question ─► Search (code) ─► Agent (model picks each step) ◄──► Tools
+                                 │  ▲
+                          submit │  │ rejected, with the reason
+                                 ▼  │
+                               Gate (code) ─► Run query ─► Answer: text, chart, SQL
 ```
 
 | Tool | Used in | Returns |
@@ -127,16 +125,16 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 
 | Rule | Prevents |
 | --- | --- |
-| Every final query passes the gate | Unchecked answers |
+| The final query of a question passes the gate | Unchecked answers |
 | At most 8 steps for a question, 20 for an investigation | Endless loops |
-| A repeated call gets one warning, then the run ends | Getting stuck |
+| The first repeated call gets a warning, the second ends the run | Getting stuck |
 | Tool arguments are validated | Malformed calls crashing the run |
 | Read-only database with an allow-list | Changed or leaked data |
-| 10 seconds and 100 rows per query | Runaway queries |
+| 10 seconds and 100 rows per query. A single long built-in function can exceed the time | Runaway queries |
 | Every claim in an investigation names the query behind it | Unsupported conclusions |
 | Every step is recorded | Failures nobody can explain |
 
-**The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning.
+**The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, `finish` checks the claims.
 
 **Text in the database is untrusted.** A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.
 
@@ -144,7 +142,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 
 Each request ends as **answered**, **declined** (the data cannot answer it) or **failed** (no reliable query was found). A failure is stated plainly and never hidden behind a guess.
 
-**Invented numbers are caught.** The table and chart come directly from the database. The model writes only the text, and code checks that every number in it appears in the result, in its SQL, or in the question. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.
+**Invented numbers are caught.** The table and chart come directly from the database. The model writes only the text, and code checks that every number in an answer or a claim appears in the result, in its SQL, or in the question. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.
 
 **Code picks the chart** from the shape of the result:
 
@@ -157,8 +155,6 @@ Each request ends as **answered**, **declined** (the data cannot answer it) or *
 | Anything else, or more than 20 categories | Table only |
 
 In an investigation the agent chooses the chart type and columns with `make_chart`, and code checks the choice. The model never writes chart code. The browser draws charts with Vega-Lite, and the table and SQL stay visible below.
-
-Charts matter most in investigations. Of the 496 usable reference results, 334 have a single row and 123 have 2 to 50 rows.
 
 ## RAG: context for the database, then context for the question
 
@@ -180,7 +176,7 @@ The question does not say which tables exist, what the business terms mean, or h
 3. **Index** names, descriptions, definitions and stored values.
 
 - **What people write always wins.** The model fills gaps only. Its text is one readable file, and corrections in it are never overwritten.
-- **Guesses are marked as guesses.** The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.
+- **Guesses about columns are marked as guesses.** The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.
 - **The other words are used for search only,** because a wrong synonym would mislead the model that answers.
 - **It works without the model too.** Then the index holds names and examples, and the next start tries again.
 
@@ -195,7 +191,7 @@ The question does not say which tables exist, what the business terms mean, or h
 The full schema with its descriptions is about 125,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.
 
 - **Words and meaning each fill two of the four places.** Merging both into one ranking lost tables that only one of them finds. "Who is Batman?" shares no word with any table, and only the vectors lead to `superhero`.
-- **Foreign keys add the join tables,** which rarely share words or meaning with the question. In an early test on all questions, they raised the share with every needed table from 68% to 95%.
+- **Foreign keys add the join tables,** which rarely share words or meaning with the question.
 - **Definitions are found by words only.** Vectors found fewer of the right ones.
 - **The names of all tables are always sent** to the agent. They are short, and they stop it from declining when the first search missed something.
 - **Five tables or fewer are sent in full,** because choosing could only go wrong.
@@ -213,12 +209,6 @@ The full schema with its descriptions is about 125,000 characters, too much to s
 - **Generated descriptions were as good for search as human ones.** With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.
 - **Limits.** The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.
 
-**Memory is planned (M8) and not built yet.** It will save facts learned from past work, such as "East Bohemia is stored as `east Bohemia`".
-
-- Code will write a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.
-- The page will show which facts were used, and the user can delete them.
-- Memory is off in every experiment except E7, so that questions do not influence each other.
-
 ## Evaluation: is the agent worth it?
 
 | Step | A: single call | B: fixed pipeline | C: agent |
@@ -227,9 +217,9 @@ The full schema with its descriptions is about 125,000 characters, too much to s
 | Check, trial run, repair | No | Always, up to 2 repairs | When the model chooses |
 | Value lookup | No | Always, by code | When the model chooses |
 | Search again | No | No | Yes |
-| Final gate | Yes | Yes | Yes |
+| Final gate | Yes, but its warnings are ignored | Yes | Yes |
 
-B and C have the same information available. So A against B shows what feedback is worth, and **B against C shows what autonomy is worth**.
+A against B would show what feedback is worth. **B against C would show what autonomy is worth,** together with the second search and the names of all tables, which only C has.
 
 **My expectation:** B holds up on single questions, because a fixed order suits small models. C wins on investigations, because the path depends on the results. Either outcome answers the research question.
 
@@ -238,7 +228,6 @@ B and C have the same information available. So A against B shows what feedback 
 - **Questions:** 498 from the corrected release of BIRD Mini-Dev (Arcwise-Plat). An audit found annotation errors in 52.8% of the first release, and these are the auditors' corrections. The 2026 official release is too hard to be useful here: a 35B model scores 21.2%.
 - **Database:** I merged all 11 BIRD databases into one 1.1 GB file to test the idea. 496 of 498 reference queries return the same result as on the original. The other 2 (numbers 518 and 701) do not finish within 60 seconds on either, so they are excluded.
 - **Split by source database:** 160 dev questions from superhero, student_club, financial and california_schools, and 336 test questions from the other seven. Settings are tuned on dev only. Test runs once per final configuration.
-- **Investigations:** 30 handwritten tasks. Each has a final answer that code can check and a list of facts a good analysis must find.
 
 BIRD normally gives the model the right database and note for each question. Here the system must find both, so scores are not comparable with the public leaderboard. Only the "perfect context" setting of E1 is.
 
@@ -249,63 +238,37 @@ BIRD normally gives the model the right database and note for each question. Her
 | E1 | Perfect context, our search, search without definitions | Are wrong answers caused by search or by SQL writing? |
 | E2 | Systems A, B and C on questions | Is autonomy worth its cost on simple tasks? |
 | E3 (done) | Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions | Do embeddings and generated descriptions find more? |
-| E4 | 4B against 9B, plus a SQL specialist model in A and B | Which model should be the default? |
-| E5 | Reliability suite | Does the agent behave well when things go wrong? |
-| E6 | Investigations: agent against a plan written once and never revised | Is adapting to results worth it on complex tasks? |
-| E7 | 20 pairs of questions that share a fact, with memory on and off | Does the second question get easier? |
 
-One larger hosted model can also run E6, to show whether the design or the small model is the limit. The benchmark data is public, so nothing private leaves the laptop.
-
-E3 is reported under [Finding the right context](#finding-the-right-context). The others are part of M6, and E7 of M8.
+E3 is reported under [Finding the right context](#finding-the-right-context). `evals.run` can run E1 and E2, which have no results yet. It asks questions only, so investigations cannot be measured yet.
 
 ### Metrics
 
-**Primary for questions: execution accuracy.** Compare the result rows with the reference rows using BIRD's rule: same set of rows, ignoring order and duplicates. Every question also counts as **correct, wrong, or no answer**. A confident wrong answer is worse than none.
-
-**Primary for investigations:** share with the correct final answer. Then share of required facts found, and claims removed for lack of support.
+**Primary: execution accuracy.** Compare the result rows with the reference rows using BIRD's rule: same set of rows, ignoring order and duplicates. Every question also counts as **correct, wrong, or no answer**. A confident wrong answer is worse than none.
 
 | Area | Metrics |
 | --- | --- |
 | Search | All needed tables found, right definition found |
-| Tool use | Invalid calls, steps per request, runs that hit the step limit |
+| Tool use | Invalid calls |
 | Cost | Median and p95 time, tokens, model calls per request |
-| Charts | Hand review of every E6 chart: right type, right columns, supports the conclusion |
-
-**Failure analysis.** Label 50 wrong dev answers by hand: search miss, wrong join, wrong column, wrong value, wrong aggregation, wrong output columns, or faulty reference.
 
 ### What the numbers can and cannot show
 
 - 95% intervals on every accuracy figure. At 45% accuracy on the test set, that is roughly 40% to 50%.
 - Systems are compared with McNemar's exact test, because they answer the same questions.
 - **The test set reliably detects only differences of about 5 to 7 points.** Smaller ones are reported as inconclusive.
-- The 30 investigations and 20 memory pairs show only large differences.
 
-Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model name, prompt version, settings, dataset checksum and git commit. The model file hash and llama.cpp build are added in M6.
+Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model name, prompt version, settings, dataset checksum and git commit.
 
 **The evaluation itself is checked.** A stand-in model that returns every reference query scores 100% on dev through all three systems. So the services, the runner and the grader lose no correct answers, and the safety checks raise no false alarm.
 
-## Reliability is tested, not claimed
-
-This suite is part of M6 and has not run yet.
-
-| Test | Method | Measure |
-| --- | --- | --- |
-| Consistency | 50 dev questions, 5 runs each at temperature 0.7 | Share correct in all 5 runs |
-| Rewording | The same 50 questions, 3 phrasings each | Share correct in all 3 |
-| Fault recovery | Stop or delay the Retrieval or SQL service during a run | Accuracy compared with a clean run |
-| Unanswerable | Remove one database from the warehouse and index, then ask its questions | Share declined |
-| Over-caution | Normal questions | Share declined by mistake |
-
-Removing a database creates unanswerable questions with known answers at no labelling cost. A sample is checked by hand in case another database can answer one.
-
-**When a part fails:**
+## Reliability: when a part fails
 
 | Failure | Behaviour |
 | --- | --- |
 | The user closes the page | The run ends after the current step, so the next user is not blocked |
 | Invalid tool call | The error goes back to the model and uses one step |
 | Retrieval down at the first search | `failed`: search is unavailable. The model is not asked to guess |
-| Retrieval down later | Reported to the model. The run continues |
+| Retrieval down later | Reported to the model if it was searching. The gate skips its value check. The run continues |
 | SQL service down | `failed`. An unchecked query is never presented as an answer |
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |
@@ -313,7 +276,7 @@ Removing a database creates unanswerable questions with known answers at no labe
 ## Safety and ethics
 
 - **Wrong answers that look right** are the main danger, because people act on them. The SQL, sources and row counts are always shown, and the agent can decline.
-- **Links are not causes.** Investigation text must describe what the data shows, not claim why it happens.
+- **Links are not causes.** The prompt tells the model to say what the data shows, not why it happens.
 - **Private data.** Results can contain personal details. Here the data is public. A real deployment needs per-user permissions in the database, not in the prompt.
 - **Traces store questions and results.** They stay on the laptop. A real deployment needs a deletion period.
 - **Limited powers.** The model cannot change data, reach the internet, or run code.
@@ -333,12 +296,12 @@ Removing a database creates unanswerable questions with known answers at no labe
 | Agent loop | **Plain Python**, no framework | Small enough to read and test in full |
 | SQL checks | **sqlglot**, plus SQLite's own compiler | One parses the statement type, the other checks names |
 | Database and search | **SQLite** and its full-text search (FTS5) | The benchmark is SQLite. No servers to run |
-| Embeddings | **bge-small-en-v1.5** with ONNX Runtime, on the processor. Vectors are kept in `index.db` | 67 MB, 15 to 30 ms per question, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database |
+| Embeddings | **bge-small-en-v1.5** with ONNX Runtime, on the processor. Vectors are kept in `index.db` | 67 MB, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database |
 | Web page and charts | One static page, server-sent events, **Vega-Lite** | Shows each step live. Charts are described as data, not code |
 | Traces | **JSON Lines**, one trace id across all services | One request can be followed end to end |
 | Quality | **pytest, ruff, GitHub Actions** | Tests need no model, so CI stays simple |
 
-The model runs at temperature 0 with thinking off, because long reasoning is slow on this hardware. The specialist in E4 is Arctic-Text2SQL-R1-7B.
+The model runs at temperature 0 with thinking off, because long reasoning is slow on this hardware.
 
 ### What would change in production
 
@@ -365,11 +328,11 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
-    tools.py           tool definitions, argument validation, dispatch
-    gate.py            checks on every final query
+    tools.py           tool definitions, argument validation, claim checks
+    gate.py            checks on the final query of a question
     run.py             state of one request
     clients.py         calls to Retrieval, SQL and the model
-    answer.py          text, number check, claims
+    answer.py          text, number check
     charts.py          chart rules and checks
     prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
@@ -381,8 +344,8 @@ services/
     text.py            text rules shared by building and searching
   sql/
     api.py             POST /run
-    checker.py         one SELECT, compiles against the schema
-    warehouse.py       read-only connection, allow-list, limits
+    checker.py         one SELECT, text filters, suggested names
+    warehouse.py       read-only connection, compiling, allow-list, limits
 jobs/
   prepare.py           copy, describe, index: only what has changed
   warehouse.py         merges the source files
@@ -426,60 +389,22 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 - **Preparing data:** only what has changed is done again, and text from people always wins.
 - **Search:** words and meaning each keep their own places, and foreign keys add the join tables.
 - **Contracts:** all three services run together with a fake model server.
-- **Grader:** row order, duplicates, NULLs, column order, timeout. Every reference must score 100% against itself.
+- **Grader:** row order, duplicates, NULLs, column order, timeout. `evals.grade --self-check` also checks that every reference matches itself.
 
-## Milestones: build first, then evaluate
+## Risks
 
-| Milestone | Deliverable | Done when | Status |
-| --- | --- | --- | --- |
-| **M1** Data | Build jobs, Retrieval and SQL services, grader | Search recall is reported on dev, and the grader passes its self-check | Built |
-| **M2** Baselines | Systems A and B, web page with charts, quick start | One command starts everything, and both pass tests with a scripted model | Built |
-| **M3** Agent | System C for questions | Every rule that code enforces has a passing test | Built |
-| **M4** Investigations | Plan, chart and finish tools | An investigation runs end to end with a scripted model | Built |
-| **M5** Context | AI descriptions, search by meaning, list of all tables | The new search is compared with the old one on dev and test | Built |
-| **M6** Evaluation | Reliability suite, 30 investigations, E1, E2 and E4 to E6 | Speed and tool use are measured first, then results are reported on dev and test | Next |
-| **M7** Evidence | Failure analysis, README with results, recorded demo | Results are final, and a stranger can run the quick start | |
-| **M8** Memory (optional) | Saved facts, 20 question pairs | E7 is reported | |
-
-**The cost of this order.** If the model turns out to be too slow or weak at using tools, we learn it after the code is written. The code limits that risk: the model is a configuration setting, and systems A and B need no tool use.
-
-### Risks
+**Built first, evaluated after.** If the model turns out to be too slow or weak at using tools, we learn it after the code is written. The code limits that risk: the model is a configuration setting, and systems A and B answer questions without tool use.
 
 | Risk | Response |
 | --- | --- |
 | Too slow for several model calls per request | I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). A first look with the 4B: about 16 tokens written per second, 10 to 35 seconds for a simple question on the sample shop, and 2 minutes for an investigation. The 9B left under 1 GB of memory free. If it is too slow, use a smaller model or a hosted one, which is a configuration change |
-| The small model uses tools badly, or loses track in long investigations | M6 tries one investigation before the full runs. Compare 4B, 9B and one hosted model |
-| Tool-use scores disagree between sizes | The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). E4 decides on our own task |
+| The small model uses tools badly, or loses track in long investigations | `evals.model_check` measures how many tool calls of a model can be used. Another model is a configuration change |
+| Tool-use scores disagree between sizes | The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). They have not been compared on our own task |
 | Definitions are easier to find than real company documents, because each was written for one question | Stated as a limitation. Reworded questions in E3 test it |
-| A generated description is wrong and misleads the model that answers | Marked as a guess until a person has checked it. E3 compares generated with human descriptions |
-| Value lookup and memory add little on the benchmark | With the right note, only 17 of 498 questions need a looked-up value. Hence the separate pairs in E7 |
-| The model saw BIRD during training | Cannot be ruled out. The handwritten investigations are new to it |
+| A generated description is wrong and misleads the model that answers | Marked as a guess until a person has checked it, if it explains a column. E3 compares generated with human descriptions |
+| The model saw BIRD during training | Cannot be ruled out |
 | Database reads are slow from a Windows folder inside Docker | Keep the database files in a Docker volume |
 | Dataset licence (CC BY-SA 4.0) | Downloaded by script, never committed |
-
-## How it plays in an interview
-
-**Two-minute demo**
-
-1. Ask the East Bohemia question. The first query is valid and returns 0. The agent finds the real spelling and returns 13.
-2. Start the loan investigation. Watch it plan, search again, compare two explanations and draw a chart.
-3. Ask about sick leave. It declines.
-4. Show the results table: A, B and C side by side.
-
-**Questions to expect,** with the answers to give once the results exist:
-
-| Question | Short answer |
-| --- | --- |
-| Why an agent and not a pipeline? | I built both and measured them. The pipeline is the baseline, and investigations are where the path cannot be fixed in advance |
-| Why microservices for a laptop project? | A single app would do. I split where data ownership or security required it, and stopped at three |
-| How do you know an answer is right? | Reference answers for 496 questions, three outcomes instead of one score, and 50 failures read by hand |
-| What stops it from doing damage? | One service owns the database, opens it read-only, and refuses anything but a single `SELECT` |
-| How does the RAG part work? | Context is added twice: a model describes the database once, and search picks what each question needs. Exact words and meaning are searched separately, because merging them lost tables |
-| Why no LangChain or vector database? | The loop is small, and comparing fewer than 1,000 vectors takes under a millisecond. A vector database would be one more thing to run |
-| Can the generated descriptions be wrong? | Yes, and some are. They are marked as guesses, people can correct them, and their own text always wins |
-| Do you use MCP? | No. I own both ends, so plain HTTP is enough. The three read-only tools could be offered through MCP later, with the same checks, because those live in the SQL service |
-| Why not several agents? | Each role adds a slow model call. I would add one only if the failure analysis pointed to it |
-| What would you change at scale? | Swap one service at a time: a real warehouse, a GPU model server, and more agent copies |
 
 ## Related work and sources
 
@@ -493,8 +418,8 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 
 This is a starting list, not a full literature review.
 
-**Other sources:** [BIRD Mini-Dev 2026](https://huggingface.co/datasets/birdsql/bird_mini_dev), [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), [Arctic-Text2SQL-R1-7B](https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B), [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), and the [CS 329Z project guide](https://cs329z.stanford.edu/project.html), used as a quality bar.
+**Other sources:** [BIRD Mini-Dev 2026](https://huggingface.co/datasets/birdsql/bird_mini_dev), [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B), [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), and the [CS 329Z project guide](https://cs329z.stanford.edu/project.html), used as a quality bar.
 
-**Measured on this machine:** search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.
+**Measured on this machine:** search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, the worked examples, and statistical power.
 
 **Not known yet:** speed on the benchmark, accuracy of any system, and how well either model uses tools on this task.

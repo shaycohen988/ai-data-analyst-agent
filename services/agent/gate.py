@@ -1,4 +1,4 @@
-"""Every final query passes through here, whatever system wrote it.
+"""The final query of every question passes through here, whatever system wrote it.
 
 The SQL service decides whether a query is allowed and valid. The gate adds two soft checks that
 need the result: do the text values in the filters exist, and did any row come back?

@@ -16,7 +16,7 @@ It asks one question: **when does a task need an agent, and when is a fixed pipe
 
 | System | How it works |
 | --- | --- |
-| Single call | Search, one model call, final check |
+| Single call | Search, one model call for the SQL, final check |
 | Fixed pipeline | The same steps in the same order, with up to two repairs |
 | Agent | The model picks each step. Code decides what is allowed |
 
@@ -125,7 +125,7 @@ flowchart LR
 | Definitions of business terms | Full-text search |
 | Stored values | Similar spelling, so that "Munich" finds `München` |
 
-The first message holds the best four tables, two from each search, plus the tables linked to them, five definitions, and the names of all other tables. The agent can ask for more. A database with five tables or fewer is shown in full.
+The first message holds the best four tables, two from each search, plus the tables linked to them and five definitions. The agent also gets the names of all other tables, and can ask for more. A database with five tables or fewer is shown in full.
 
 There is no vector database. Even 75 tables with 800 columns need fewer than 1,000 vectors, and comparing them all takes less than a millisecond.
 
@@ -152,11 +152,11 @@ With the agent system, one question goes like this:
 
 ### What makes it safe
 
-- **The SQL service is the only one that can open the database.** It accepts one read-only `SELECT`, whoever asks, and stops it after 10 seconds. SQLite's own authorizer enforces this, not the prompt and not a text filter.
+- **The SQL service is the only one that can open the database.** It accepts one `SELECT`, whoever asks. The file is opened read-only, and SQLite's own authorizer refuses everything except reading the allowed tables. Neither depends on the prompt or on a text filter. A query may run for 10 seconds, but a single long built-in function can exceed that.
 - **The model proposes, code decides.** Code handles step limits, repeated calls, invalid arguments and numbers that no result contains. Tests cover these rules.
 - **No answer is better than a wrong one.** Every request ends as answered, declined or failed. The SQL behind an answer is always shown.
 
-The [design document](docs/SPEC.md) explains the decisions, the evaluation plan and what would change in production.
+The [design document](docs/SPEC.md) explains the decisions, how the systems can be compared, and what would change in production.
 
 ## Evaluation
 
@@ -187,7 +187,7 @@ These show that the parts around the model work. They say nothing about how ofte
 | Safety checks reject a valid query | `python -m evals.false_rejects dev` (and `test`) | 0 of 496 |
 | Known answers score 100% through each system | Steps in [evals/oracle.py](evals/oracle.py) | 160 of 160, all three |
 
-**Next:** the accuracy of all three systems on the same questions. To run it yourself, first download and build the data:
+The accuracy of the three systems has not been measured yet. To measure it yourself, first download and build the data:
 
 ```sh
 uv run python -m jobs.download_bird      # about 350 MB, 1.5 GB unpacked
