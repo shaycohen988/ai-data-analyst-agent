@@ -275,7 +275,17 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |
 
-**`GET /metrics` on the agent service shows how requests end,** in the Prometheus text format. `agent_requests_total` counts them by system, mode and outcome, and by the reason if they failed. A user who leaves counts as `cancelled`. Otherwise the slow runs that people give up on would disappear from the numbers. A request that is refused as invalid is not counted.
+**`GET /metrics` on the agent service shows how requests end and what they cost,** in the Prometheus text format.
+
+| Metric | Shows | Split by |
+| --- | --- | --- |
+| `agent_requests_total` | Number of requests | System, mode, outcome, and the reason if it failed |
+| `agent_request_seconds` | Time of the whole run, as a histogram | System, mode, outcome |
+| `agent_tokens_total` | Tokens that the model server reported | System, mode, and prompt or completion |
+
+- **A user who leaves counts as `cancelled`,** with the time and tokens used until then. Otherwise the slow runs that people give up on would disappear from the numbers.
+- **The time is the one shown on the page.** It leaves out the wait for an earlier request.
+- **A request that is refused as invalid is not counted.**
 
 The page holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.
 
@@ -343,7 +353,7 @@ services/
     charts.py          chart rules and checks
     prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
-    metrics.py         counts of how requests end
+    metrics.py         how requests end, their time and tokens
   retrieval/
     api.py             POST /search, /values
     index.py           table, definition and value search

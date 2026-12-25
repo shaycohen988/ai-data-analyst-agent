@@ -66,7 +66,7 @@ def answer(
                 break
     except GeneratorExit:
         trace.write("cancelled")
-        metrics.record(request, "cancelled")
+        metrics.record(request, "cancelled", elapsed_ms=run.elapsed_ms, usage=run.usage)
         raise
     except tuple(FAILURES) as error:
         trace.write("error", error=repr(error))
@@ -77,7 +77,13 @@ def answer(
         trace.write("error", error=repr(error))
         final = run.failed("internal_error")
     trace.write("answer", **final.model_dump())
-    metrics.record(request, final.status, final.failure)
+    metrics.record(
+        request,
+        final.status,
+        elapsed_ms=final.elapsed_ms,
+        usage=final.usage,
+        failure=final.failure,
+    )
     yield AnswerEvent(answer=final)
 
 

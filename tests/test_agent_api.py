@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import httpx2
 import pytest
@@ -37,7 +38,7 @@ def metric(service, name: str, **labels: str) -> float:
     return sum(s.value for s in samples if s.name == name and labels.items() <= s.labels.items())
 
 
-async def leave_after_first_event(service) -> BaseException:
+async def leave_after(events: int, service) -> BaseException:
     body = json.dumps(QUESTION).encode()
     scope = {
         "type": "http",
@@ -52,9 +53,13 @@ async def leave_after_first_event(service) -> BaseException:
     async def receive():
         return {"type": "http.request", "body": body, "more_body": False}
 
+    received = []
+
     async def send(message):
         if message["type"] == "http.response.body":
-            raise OSError("the user closed the page")
+            received.append(message)
+            if len(received) == events:
+                raise OSError("the user closed the page")
 
     with pytest.raises(Exception) as error:  # noqa: B017 - the server's own disconnect error
         await service(scope, receive, send)
@@ -71,7 +76,7 @@ def test_a_user_who_leaves_does_not_block_the_next_one(service, lab):
     async def scenario():
         # Holding the error keeps the abandoned run in memory, so Python cannot clean it up by
         # luck. The service has to do it.
-        error = await leave_after_first_event(service)
+        error = await leave_after(1, service)
         response = await post(service, QUESTION)
         assert error
         return response
@@ -103,7 +108,7 @@ def test_metrics_carry_the_reason_of_a_failure(lab):
 
 
 def test_metrics_count_a_user_who_leaves_once_as_cancelled(service):
-    asyncio.run(leave_after_first_event(service))
+    asyncio.run(leave_after(1, service))
     assert metric(service, "agent_requests_total", outcome="cancelled", failure="") == 1
     assert metric(service, "agent_requests_total") == 1
 
@@ -123,3 +128,39 @@ def test_metrics_reveal_no_question_and_no_result(lab):
     assert metric(service, "agent_requests_total", outcome="answered") == 1
     assert "Zanzibar" not in page
     assert "Freddie" not in page
+
+
+def test_metrics_show_how_long_a_run_took(service):
+    response = asyncio.run(post(service, QUESTION))
+    shown = json.loads(response.text.rpartition("data: ")[2])["answer"]["elapsed_ms"]
+    labels = {"system": "agent", "mode": "question", "outcome": "declined"}
+    assert metric(service, "agent_request_seconds_count", **labels) == 1
+    assert metric(service, "agent_request_seconds_count") == 1
+    seconds = metric(service, "agent_request_seconds_sum", **labels)
+    assert seconds == pytest.approx(shown / 1000)  # The same time as on the web page.
+
+
+def test_metrics_have_buckets_for_a_slow_model(service):
+    asyncio.run(post(service, QUESTION))
+    page = asyncio.run(get(service, "/metrics")).text
+    limits = re.findall(r'^agent_request_seconds_bucket\{le="(.+?)"', page, re.MULTILINE)
+    expected = "1 2 5 10 15 20 30 45 60 90 120 180 300 600 inf".split()
+    assert [float(limit) for limit in limits] == [float(limit) for limit in expected]
+
+
+def test_metrics_add_up_the_tokens_that_the_model_reported(lab):
+    # The scripted model reports 10 prompt tokens and 5 completion tokens for each reply.
+    replies = iter([("submit", {"sql": "SELECT 1 AS n"}), "The answer is 1."])
+    service = create_app(lab.clients(lambda _body: next(replies)), lab.traces, "sample")
+    asyncio.run(post(service, QUESTION))
+    labels = {"system": "agent", "mode": "question"}
+    assert metric(service, "agent_tokens_total", **labels, kind="prompt") == 20
+    assert metric(service, "agent_tokens_total", **labels, kind="completion") == 10
+
+
+def test_metrics_keep_the_tokens_of_a_user_who_leaves(service):
+    asyncio.run(leave_after(2, service))  # The second step comes from the model.
+    assert metric(service, "agent_requests_total", outcome="cancelled") == 1
+    assert metric(service, "agent_request_seconds_count", outcome="cancelled") == 1
+    assert metric(service, "agent_tokens_total", kind="prompt") == 10
+    assert metric(service, "agent_tokens_total", kind="completion") == 5

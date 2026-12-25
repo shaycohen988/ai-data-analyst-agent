@@ -56,6 +56,10 @@ class Run:
         self.invalid_calls = 0
         self.usage = Usage()
 
+    @property
+    def elapsed_ms(self) -> float:
+        return _since(self.started)
+
     def search(self, query: str, tables: int, definitions: int) -> SearchResponse:
         request = SearchRequest(query=query, tables=tables, definitions=definitions)
         return self.clients.retrieval.search(request, self.trace.trace_id)
@@ -144,7 +148,7 @@ class Run:
             definitions=[definition.text for definition in self.definitions.values()],
             invalid_calls=self.invalid_calls,
             usage=self.usage,
-            elapsed_ms=_since(self.started),
+            elapsed_ms=self.elapsed_ms,
             **details,
         )
 

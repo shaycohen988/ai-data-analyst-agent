@@ -599,7 +599,38 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p><strong><code>GET /metrics</code> on the agent service shows how requests end,</strong> in the Prometheus text format. <code>agent_requests_total</code> counts them by system, mode and outcome, and by the reason if they failed. A user who leaves counts as <code>cancelled</code>. Otherwise the slow runs that people give up on would disappear from the numbers. A request that is refused as invalid is not counted.</p>
+<p><strong><code>GET /metrics</code> on the agent service shows how requests end and what they cost,</strong> in the Prometheus text format.</p>
+<table class="stack">
+<thead>
+<tr>
+<th>Metric</th>
+<th>Shows</th>
+<th>Split by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent_requests_total</code></td>
+<td>Number of requests</td>
+<td>System, mode, outcome, and the reason if it failed</td>
+</tr>
+<tr>
+<td><code>agent_request_seconds</code></td>
+<td>Time of the whole run, as a histogram</td>
+<td>System, mode, outcome</td>
+</tr>
+<tr>
+<td><code>agent_tokens_total</code></td>
+<td>Tokens that the model server reported</td>
+<td>System, mode, and prompt or completion</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>A user who leaves counts as <code>cancelled</code>,</strong> with the time and tokens used until then. Otherwise the slow runs that people give up on would disappear from the numbers.</li>
+<li><strong>The time is the one shown on the page.</strong> It leaves out the wait for an earlier request.</li>
+<li><strong>A request that is refused as invalid is not counted.</strong></li>
+</ul>
 <p>The page holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.</p>
 </div></section>
 
@@ -777,7 +808,7 @@ services/
     charts.py          chart rules and checks
     prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
-    metrics.py         counts of how requests end
+    metrics.py         how requests end, their time and tokens
   retrieval/
     api.py             POST /search, /values
     index.py           table, definition and value search
