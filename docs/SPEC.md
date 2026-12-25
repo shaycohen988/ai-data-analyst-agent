@@ -284,11 +284,11 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | `agent_tokens_total` | Tokens that the model server reported | Source, system, mode, and prompt or completion |
 
 - **Evaluation runs are kept apart from real use.** Each request has a `source`, which is `user` unless it says `evaluation`. The evaluation runner does. Without it, hundreds of benchmark questions would be mixed with real ones.
-- **A user who leaves counts as `cancelled`,** with the time and tokens used until then. Otherwise the slow runs that people give up on would disappear from the numbers.
-- **The time is the one shown on the page.** It leaves out the wait for an earlier request.
-- **A request that is refused as invalid is not counted.**
+- **A user who leaves before the run ends counts as `cancelled`,** with the time and tokens of every step that had begun. Otherwise the slow runs that people give up on would disappear from the numbers.
+- **The time is the one shown on the web page.** It leaves out the wait for an earlier request.
+- **Only runs are counted.** That leaves out requests that are refused as invalid, and users who leave while they wait for an earlier request.
 
-The page holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.
+`/metrics` holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.
 
 ## Safety and ethics
 

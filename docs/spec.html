@@ -628,11 +628,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </table>
 <ul>
 <li><strong>Evaluation runs are kept apart from real use.</strong> Each request has a <code>source</code>, which is <code>user</code> unless it says <code>evaluation</code>. The evaluation runner does. Without it, hundreds of benchmark questions would be mixed with real ones.</li>
-<li><strong>A user who leaves counts as <code>cancelled</code>,</strong> with the time and tokens used until then. Otherwise the slow runs that people give up on would disappear from the numbers.</li>
-<li><strong>The time is the one shown on the page.</strong> It leaves out the wait for an earlier request.</li>
-<li><strong>A request that is refused as invalid is not counted.</strong></li>
+<li><strong>A user who leaves before the run ends counts as <code>cancelled</code>,</strong> with the time and tokens of every step that had begun. Otherwise the slow runs that people give up on would disappear from the numbers.</li>
+<li><strong>The time is the one shown on the web page.</strong> It leaves out the wait for an earlier request.</li>
+<li><strong>Only runs are counted.</strong> That leaves out requests that are refused as invalid, and users who leave while they wait for an earlier request.</li>
 </ul>
-<p>The page holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.</p>
+<p><code>/metrics</code> holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.</p>
 </div></section>
 
 <section class="band field" id="safety"><div class="in">

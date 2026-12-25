@@ -18,6 +18,7 @@ from prometheus_client.exposition import CONTENT_TYPE_PLAIN_0_0_4
 from contracts.agent import AskRequest, Failure, Usage
 
 Outcome = Literal["answered", "declined", "failed", "cancelled"]
+COMMON = ["source", "system", "mode"]  # Fields of the request that split every metric.
 # In seconds. The defaults of the library end at 10, where a simple question on a laptop begins.
 BUCKETS = [1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600]
 
@@ -30,20 +31,20 @@ class Metrics:
         self.requests = Counter(
             "agent_requests",  # The library adds `_total`.
             "Finished requests, by how they ended. Cancelled means that the user left before.",
-            ["source", "system", "mode", "outcome", "failure"],
+            [*COMMON, "outcome", "failure"],
             registry=self.registry,
         )
         self.seconds = Histogram(
             "agent_request_seconds",
             "Time of the whole run. Leaves out the wait for an earlier request.",
-            ["source", "system", "mode", "outcome"],
+            [*COMMON, "outcome"],
             registry=self.registry,
             buckets=BUCKETS,
         )
         self.tokens = Counter(
             "agent_tokens",
             "Tokens that the model server reported, also for runs that ended early.",
-            ["source", "system", "mode", "kind"],
+            [*COMMON, "kind"],
             registry=self.registry,
         )
 
@@ -56,7 +57,7 @@ class Metrics:
         usage: Usage,
         failure: Failure | None = None,
     ) -> None:
-        labels = {"source": request.source, "system": request.system, "mode": request.mode}
+        labels = request.model_dump(include=set(COMMON))
         self.requests.labels(**labels, outcome=outcome, failure=failure or "").inc()
         self.seconds.labels(**labels, outcome=outcome).observe(elapsed_ms / 1000)
         self.tokens.labels(**labels, kind="prompt").inc(usage.prompt_tokens)

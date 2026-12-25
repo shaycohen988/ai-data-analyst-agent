@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator, Iterator
 from contextlib import aclosing
 from pathlib import Path
 
@@ -17,7 +17,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
-from contracts.agent import AnswerEvent, AskRequest, Info, StepEvent
+from contracts.agent import Answer, AnswerEvent, AskRequest, Info, StepEvent
 from services.agent import prompts
 from services.agent.clients import (
     Clients,
@@ -56,27 +56,15 @@ def answer(
         prompt_version=prompts.VERSION,
     )
     run = Run(request, clients, trace)
-    solution = SYSTEMS[request.system](run)
     try:
-        while True:
-            try:
-                yield StepEvent(step=next(solution))
-            except StopIteration as finished:
-                final = finished.value
-                break
+        final = yield from solve(run)
+        trace.write("answer", **final.model_dump())
+        yield AnswerEvent(answer=final)
     except GeneratorExit:
+        # Also if the run failed after the user had left, because nobody received that answer.
         trace.write("cancelled")
         metrics.record(request, "cancelled", elapsed_ms=run.elapsed_ms, usage=run.usage)
         raise
-    except tuple(FAILURES) as error:
-        trace.write("error", error=repr(error))
-        final = run.failed(FAILURES[type(error)])
-    except Exception as error:
-        # The user gets a plain failure. The details are in the trace and in the log.
-        log.exception("trace=%s", trace.trace_id)
-        trace.write("error", error=repr(error))
-        final = run.failed("internal_error")
-    trace.write("answer", **final.model_dump())
     metrics.record(
         request,
         final.status,
@@ -84,7 +72,25 @@ def answer(
         usage=final.usage,
         failure=final.failure,
     )
-    yield AnswerEvent(answer=final)
+
+
+def solve(run: Run) -> Generator[StepEvent, None, Answer]:
+    """Yields each step. Whatever goes wrong becomes an answer that says so."""
+    solution = SYSTEMS[run.request.system](run)
+    try:
+        while True:
+            try:
+                yield StepEvent(step=next(solution))
+            except StopIteration as finished:
+                return finished.value
+    except tuple(FAILURES) as error:
+        run.trace.write("error", error=repr(error))
+        return run.failed(FAILURES[type(error)])
+    except Exception as error:
+        # The user gets a plain failure. The details are in the trace and in the log.
+        log.exception("trace=%s", run.trace.trace_id)
+        run.trace.write("error", error=repr(error))
+        return run.failed("internal_error")
 
 
 class ClosingResponse(StreamingResponse):

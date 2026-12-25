@@ -37,7 +37,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
     mode: Mode = "question"
     system: System = "agent"
-    source: Source = Field(default="user", description="Keeps the two apart in the metrics")
+    source: Source = Field(default="user", description="Keeps evaluation runs apart in the metrics")
     settings: Settings = Settings()
 
     @model_validator(mode="after")

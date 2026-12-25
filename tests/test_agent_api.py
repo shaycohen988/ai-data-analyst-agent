@@ -3,6 +3,8 @@
 import asyncio
 import json
 import re
+import threading
+import time
 
 import httpx2
 import pytest
@@ -19,16 +21,18 @@ def service(lab):
     return create_app(clients, lab.traces, "sample")
 
 
+def client(service) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(transport=httpx2.ASGITransport(service), base_url="http://test")
+
+
 async def post(service, body: dict) -> httpx2.Response:
-    transport = httpx2.ASGITransport(service)
-    async with httpx2.AsyncClient(transport=transport, base_url="http://test") as client:
-        return await asyncio.wait_for(client.post("/ask", json=body), timeout=3)
+    async with client(service) as http:
+        return await asyncio.wait_for(http.post("/ask", json=body), timeout=3)
 
 
 async def get(service, path: str) -> httpx2.Response:
-    transport = httpx2.ASGITransport(service)
-    async with httpx2.AsyncClient(transport=transport, base_url="http://test") as client:
-        return await client.get(path)
+    async with client(service) as http:
+        return await http.get(path)
 
 
 def metric(service, name: str, **labels: str) -> float:
@@ -38,20 +42,24 @@ def metric(service, name: str, **labels: str) -> float:
     return sum(s.value for s in samples if s.name == name and labels.items() <= s.labels.items())
 
 
-async def leave_after(events: int, service) -> BaseException:
-    body = json.dumps(QUESTION).encode()
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": "1.1",
-        "method": "POST",
-        "path": "/ask",
-        "query_string": b"",
-        "headers": [(b"content-type", b"application/json")],
-    }
+# A question as the web server hands it to the service, to control when the user leaves.
+BODY = {"type": "http.request", "body": json.dumps(QUESTION).encode(), "more_body": False}
+SCOPE = {
+    "type": "http",
+    "http_version": "1.1",
+    "method": "POST",
+    "path": "/ask",
+    "query_string": b"",
+    "headers": [(b"content-type", b"application/json")],
+}
+
+
+async def leave_after(service, events: int) -> BaseException:
+    """The user is gone when the service sends this event. Newer servers raise an error then."""
+    scope = SCOPE | {"asgi": {"version": "3.0", "spec_version": "2.4"}}
 
     async def receive():
-        return {"type": "http.request", "body": body, "more_body": False}
+        return BODY
 
     received = []
 
@@ -66,6 +74,24 @@ async def leave_after(events: int, service) -> BaseException:
     return error.value
 
 
+async def leave_during_a_call(service, asked: threading.Event, left: threading.Event) -> None:
+    """The user leaves while the model is busy. Uvicorn reports that as a message."""
+    scope = SCOPE | {"asgi": {"version": "3.0", "spec_version": "2.3"}}
+    messages = iter([BODY, {"type": "http.disconnect"}])
+
+    async def receive():
+        message = next(messages)
+        if message is not BODY:
+            await asyncio.to_thread(asked.wait, 3)
+            left.set()
+        return message
+
+    async def send(_message):
+        pass
+
+    await asyncio.wait_for(service(scope, receive, send), timeout=5)
+
+
 def test_streams_steps_and_then_the_answer(service):
     response = asyncio.run(post(service, QUESTION))
     names = [line for line in response.text.splitlines() if line.startswith("event: ")]
@@ -76,7 +102,7 @@ def test_a_user_who_leaves_does_not_block_the_next_one(service, lab):
     async def scenario():
         # Holding the error keeps the abandoned run in memory, so Python cannot clean it up by
         # luck. The service has to do it.
-        error = await leave_after(1, service)
+        error = await leave_after(service, 1)
         response = await post(service, QUESTION)
         assert error
         return response
@@ -108,7 +134,22 @@ def test_metrics_carry_the_reason_of_a_failure(lab):
 
 
 def test_metrics_count_a_user_who_leaves_once_as_cancelled(service):
-    asyncio.run(leave_after(1, service))
+    asyncio.run(leave_after(service, 1))
+    assert metric(service, "agent_requests_total", outcome="cancelled", failure="") == 1
+    assert metric(service, "agent_requests_total") == 1
+
+
+def test_metrics_count_a_user_who_gave_up_on_a_failing_call_as_cancelled(lab):
+    asked, left = threading.Event(), threading.Event()
+
+    def reply(_body):
+        asked.set()
+        left.wait(3)
+        time.sleep(0.1)  # The service hears that the user has left before the call fails.
+        raise ConnectionError("The model took too long.")
+
+    service = create_app(lab.clients(reply), lab.traces, "sample")
+    asyncio.run(leave_during_a_call(service, asked, left))
     assert metric(service, "agent_requests_total", outcome="cancelled", failure="") == 1
     assert metric(service, "agent_requests_total") == 1
 
@@ -159,7 +200,7 @@ def test_metrics_add_up_the_tokens_that_the_model_reported(lab):
 
 
 def test_metrics_keep_the_tokens_of_a_user_who_leaves(service):
-    asyncio.run(leave_after(2, service))  # The second step comes from the model.
+    asyncio.run(leave_after(service, 2))  # The second step comes from the model.
     assert metric(service, "agent_requests_total", outcome="cancelled") == 1
     assert metric(service, "agent_request_seconds_count", outcome="cancelled") == 1
     assert metric(service, "agent_tokens_total", kind="prompt") == 10
