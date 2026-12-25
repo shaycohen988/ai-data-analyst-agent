@@ -38,11 +38,14 @@ def main() -> None:
     )
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0)
+    parser.add_argument(
+        "--every", type=int, default=1, help="2 takes every second question, from every database"
+    )
     parser.add_argument("--limit", type=int, help="only the first questions, for a quick look")
     parser.add_argument("--url", default="http://127.0.0.1:8300")
     args = parser.parse_args()
 
-    questions = dataset.load(args.split)[: args.limit]
+    questions = dataset.load(args.split)[:: args.every][: args.limit]
     # A model answer can take minutes. The service sets the limits, not this client.
     client = httpx2.Client(base_url=args.url, timeout=None)
     info = Info.model_validate(client.get("/info").raise_for_status().json())
