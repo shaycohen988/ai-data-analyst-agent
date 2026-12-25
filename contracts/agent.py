@@ -25,8 +25,8 @@ Failure = Literal[
 class Settings(BaseModel):
     """Changed only by experiments. The web page always uses the defaults."""
 
-    tables: int = Field(default=5, ge=0, le=20)
-    definitions: int = Field(default=3, ge=0, le=10)
+    tables: int = Field(default=4, ge=0, le=20)
+    definitions: int = Field(default=5, ge=0, le=10)
     temperature: float = Field(default=0, ge=0, le=2)
     write_text: bool = Field(default=True, description="False skips the sentence on the result")
     context: SearchResponse | None = Field(default=None, description="Replaces the first search")

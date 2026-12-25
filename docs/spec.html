@@ -68,9 +68,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <header class="hero">
 <div class="field">
 <h1>AI data analyst agent</h1>
-<p class="lede">Ask in plain English. The agent finds the right tables and definitions, writes SQL, runs it on a real database, and returns the answer with a chart and the queries behind it.</p>
+<p class="lede">Ask in plain English, and get an answer with a chart and the queries behind it.</p>
+<p>This is a RAG system for databases. A model describes every table and column once. For each question, the system retrieves the context that matters, and an agent uses it to write SQL, run it and correct it.</p>
 <p>It runs locally on a small model, and it is measured against simpler systems. The research question: when does a task need an agent, and when is a fixed pipeline enough?</p>
-<p><strong>24 December 2026: the system is built and tested with a scripted model. It has not been evaluated with a real one yet.</strong> See the <a href="#system">system overview</a> and the <a href="#decisions">decisions</a>.</p>
+<p><strong>24 December 2026: the system is built and runs with Qwen3.5-4B. Search has been measured. The accuracy of the answers has not.</strong> See the <a href="#system">system overview</a> and the <a href="#decisions">decisions</a>.</p>
 <h2 class="pick">Pick a request</h2>
 <div class="cases" role="group" aria-label="Pick a request"></div>
 <div id="answer" aria-live="polite"></div>
@@ -111,9 +112,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Large enough that search is necessary, and it comes with reference answers</td>
 </tr>
 <tr>
+<td>Context</td>
+<td><strong>The model describes the data once</strong>, when it is prepared. People can correct it, and their own text always wins</td>
+<td>Names alone say little, and nobody has written descriptions for most databases</td>
+</tr>
+<tr>
 <td>Retrieval</td>
-<td><strong>Keyword search first.</strong> Add embeddings only if they find more</td>
-<td>Keyword search already does well in my test</td>
+<td><strong>By words and by meaning</strong>, with places of its own for each</td>
+<td>Words find exact terms, embeddings find other wording. One merged ranking found less</td>
 </tr>
 <tr>
 <td>Model</td>
@@ -150,13 +156,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <rect class="box" x="119" y="240" width="95" height="82"/><text class="t" x="128" y="261">SQL</text><text x="128" y="279">/run</text><text x="128" y="296">hard checks</text>
 <path class="w" d="M61 322V364" marker-end="url(#c)"/><text x="68" y="347">uses</text><path class="w" d="M166 322V364" marker-end="url(#c)"/><text x="173" y="347">reads</text><rect class="box" x="14" y="366" width="95" height="44"/><text x="20" y="384">index.db</text><text x="20" y="401">memory.db</text>
 <rect class="box" x="119" y="366" width="95" height="44"/><text x="125" y="384">warehouse.db</text><text x="125" y="401">read-only</text>
-<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Build jobs</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">Build jobs create index.db and warehouse.db. memory.db is planned for M8.</figcaption></figure><div>
+<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Prepare job</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">The prepare job copies the data, lets the model describe it, and creates index.db and warehouse.db. memory.db is planned for M8.</figcaption></figure><div>
 
 <p><strong>One request.</strong> The page sends <code>POST /ask</code>. The agent service asks Retrieval for tables and definitions, then alternates between the model and the tools. Every step appears on the page as it happens. The last event carries the answer, chart, rows, SQL and sources. The laptop runs a single model, so requests are handled one at a time.</p>
 <ul>
 <li><strong>Split by data and security, not by function.</strong> Answers, charts and traces stay in the agent service, because they own nothing separate.</li>
 <li><strong>The hard checks live with the database.</strong> The SQL service refuses anything that is not a single, compiling, read-only <code>SELECT</code>, whoever asks.</li>
 <li><strong>Direct calls, private network.</strong> Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.</li>
+<li><strong>A job, not a service, prepares the data.</strong> It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote.</li>
 </ul></div></div><div style="height:28px"></div><table class="stack">
 <thead>
 <tr>
@@ -177,7 +184,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Retrieval</td>
 <td><code>/search</code>, <code>/values</code>, <code>/facts</code></td>
 <td><code>index.db</code>, <code>memory.db</code></td>
-<td>Holds everything the agent knows. Embeddings would be added only here</td>
+<td>Holds everything the agent knows, and is the only one that needs the embedding model</td>
 </tr>
 <tr>
 <td>SQL</td>
@@ -204,7 +211,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </g><path class="w" d="M182 152H230" marker-end="url(#a)"/><text x="190" y="146">calls</text><path class="w" d="M232 174H184" marker-end="url(#a)"/><text x="192" y="188">result</text><rect class="box" x="232" y="134" width="120" height="62"/><text class="t" x="241" y="155">Tools</text><text x="241" y="173">search, look up,</text><text x="241" y="190">query, chart</text>
 <path class="w" d="M320 134V90" marker-end="url(#a)"/><text x="313" y="116" text-anchor="end">reads</text><path class="w" d="M336 196V340" marker-end="url(#a)"/><text x="329" y="310" text-anchor="end">reads</text><path class="w" d="M97 210V240" marker-end="url(#a)"/><text x="89" y="229" text-anchor="end">submit</text><path class="w" d="M182 262H208V202H184" marker-end="url(#a)"/><text x="215" y="238">rejected, why</text><rect class="box" x="12" y="242" width="170" height="62"/><text class="t" x="21" y="263">Gate</text><text x="21" y="281">one SELECT, compiles,</text><text x="21" y="298">values exist</text>
 <path class="w" d="M97 304V340" marker-end="url(#a)"/><text x="89" y="326" text-anchor="end">passes</text><rect class="box" x="12" y="342" width="170" height="46"/><text class="t" x="21" y="363">Run query</text><text x="21" y="381">read-only, 10 s limit</text>
-<path class="w" d="M182 365H230" marker-end="url(#a)"/><text x="190" y="359">reads</text><rect class="box" x="232" y="342" width="120" height="46"/><text class="t" x="241" y="363">Warehouse</text><text x="241" y="381">76 tables</text>
+<path class="w" d="M182 365H230" marker-end="url(#a)"/><text x="190" y="359">reads</text><rect class="box" x="232" y="342" width="120" height="46"/><text class="t" x="241" y="363">Warehouse</text><text x="241" y="381">75 tables</text>
 <path class="w" d="M97 388V424" marker-end="url(#a)"/><text x="89" y="410" text-anchor="end">rows</text><rect class="box" x="12" y="426" width="170" height="46"/><text class="t" x="21" y="447">Answer</text><text x="21" y="465">text, chart, SQL</text>
 </svg></figure><div>
 
@@ -347,19 +354,31 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </div></section>
 
 <section class="band" id="search"><div class="in">
-<h2>Search supplies what the question leaves out</h2>
-<p>This is the RAG part. The question does not say which tables exist, what the business terms mean, or how values are spelled.</p>
+<h2>RAG: context for the database, then context for the question</h2>
+<p>The question does not say which tables exist, what the business terms mean, or how values are spelled. A database does not say it either: names such as <code>A11</code> or <code>disp</code> explain nothing. So the system adds context twice.</p>
+<h3>Once, when the data changes</h3>
+<ol>
+<li><strong>Copy</strong> all sources into one warehouse.</li>
+<li><strong>Describe.</strong> The model writes one or two sentences on each table and one on each column that nobody has explained, plus other words that people use for them. Code adds what it can say for certain: ranges, missing values and examples.</li>
+<li><strong>Index</strong> names, descriptions, definitions and stored values.</li>
+</ol>
+<ul>
+<li><strong>What people write always wins.</strong> The model fills gaps only. Its text is one readable file, and corrections in it are never overwritten.</li>
+<li><strong>Guesses are marked as guesses.</strong> The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.</li>
+<li><strong>The other words are used for search only,</strong> because a wrong synonym would mislead the model that answers.</li>
+<li><strong>It works without the model too.</strong> Then the index holds names and examples, and the next start tries again.</li>
+</ul>
 <table class="stack">
 <thead>
 <tr>
 <th>Index</th>
-<th>Contents</th>
+<th>Contents for the benchmark</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Tables</td>
-<td>76 tables: names, columns, keys and column descriptions</td>
+<td>75 tables: names, columns, keys, facts and descriptions. 948 vectors</td>
 </tr>
 <tr>
 <td>Definitions</td>
@@ -371,11 +390,58 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p>The full schema is about 76,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.</p>
-<p><strong>Following foreign keys finds the missing join tables.</strong> Share of the 498 questions where every needed table was found:</p>
-<div class="bars"><div class=""><span>Best 5 tables by keyword, 5,000 characters of schema</span><strong>68.1%</strong><i style="width:68.1%"></i></div><div class=""><span>Best 10 tables by keyword, 9,400 characters</span><strong>79.9%</strong><i style="width:79.9%"></i></div><div class="hit"><span>Best 5 tables, plus tables linked by foreign key, 10,500 characters</span><strong>95.0%</strong><i style="width:95.0%"></i></div></div>
-<p>The right definition is among the best 3 results for 94.8% of questions. Tables and definition are both found on the first search for about 90%.</p>
-<p>These figures use table and column names only, and cover all 498 questions, including the test set. Final settings are chosen on dev, where the built service finds all tables for 91.9% and the definition for 93.8%. It also sends the column descriptions, which explain codes such as <code>B</code>, so the median is 12,400 characters there.</p>
+<h3>For every question</h3>
+<p>The full schema with its descriptions is about 125,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.</p>
+<ul>
+<li><strong>Words and meaning each fill two of the four places.</strong> Merging both into one ranking lost tables that only one of them finds. "Who is Batman?" shares no word with any table, and only the vectors lead to <code>superhero</code>.</li>
+<li><strong>Foreign keys add the join tables,</strong> which rarely share words or meaning with the question. In an early test on all questions, they raised the share with every needed table from 68% to 95%.</li>
+<li><strong>Definitions are found by words only.</strong> Vectors found fewer of the right ones.</li>
+<li><strong>The names of all tables are always sent</strong> to the agent. They are short, and they stop it from declining when the first search missed something.</li>
+<li><strong>Five tables or fewer are sent in full,</strong> because choosing could only go wrong.</li>
+</ul>
+<h3>Result</h3>
+<p>Share of the 336 test questions where the first search found everything: every needed table and the right definition. The first version searched names only and sent 5 tables and 3 definitions.</p>
+<div class="bars"><div class=""><span>First version</span><strong>91.7%</strong><i style="width:91.7%"></i></div><div class=""><span>With descriptions, by words</span><strong>93.8%</strong><i style="width:93.8%"></i></div><div class="hit"><span>With descriptions, by words and meaning</span><strong>94.3%</strong><i style="width:94.3%"></i></div></div>
+<table class="stack">
+<thead>
+<tr>
+<th>Questions</th>
+<th>First version</th>
+<th>Words</th>
+<th>Meaning</th>
+<th>Both</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>160 dev questions</td>
+<td>85.6%</td>
+<td>93.8%</td>
+<td>91.9%</td>
+<td>92.5%</td>
+</tr>
+<tr>
+<td>67 dev questions in other words</td>
+<td>47.8%</td>
+<td>62.7%</td>
+<td>65.7%</td>
+<td><strong>67.2%</strong></td>
+</tr>
+<tr>
+<td>336 test questions, run once</td>
+<td>91.7%</td>
+<td>93.8%</td>
+<td>94.0%</td>
+<td><strong>94.3%</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The descriptions make the difference.</strong> Both searches together beat the first version on test by 11 questions to 2 (p = 0.02), and on reworded questions by 13 to 0.</li>
+<li><strong>Embeddings are a small gain that this data cannot prove.</strong> On reworded questions they win 4 and lose 1 against words alone. I had decided beforehand to keep them unless they found over 2 points less there. They also need less text: about 13,800 characters on test, against 17,200 for words alone.</li>
+<li><strong>Generated descriptions were as good for search as human ones.</strong> With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.</li>
+<li><strong>Limits.</strong> The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.</li>
+</ul>
 <p><strong>Memory</strong> saves facts learned from past work, such as "East Bohemia is stored as <code>east Bohemia</code>".</p>
 <ul>
 <li>Code writes a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.</li>
@@ -460,8 +526,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>E3</td>
-<td>Keyword search with and without embeddings, on original and reworded questions</td>
-<td>Do embeddings find more?</td>
+<td>Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions</td>
+<td>Do embeddings and generated descriptions find more?</td>
 </tr>
 <tr>
 <td>E4</td>
@@ -685,6 +751,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>The benchmark is SQLite. No servers to run</td>
 </tr>
 <tr>
+<td>Embeddings</td>
+<td><strong>bge-small-en-v1.5</strong> with ONNX Runtime, on the processor. Vectors are kept in <code>index.db</code></td>
+<td>67 MB, 15 to 30 ms per question, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database</td>
+</tr>
+<tr>
 <td>Web page and charts</td>
 <td>One static page, server-sent events, <strong>Vega-Lite</strong></td>
 <td>Shows each step live. Charts are described as data, not code</td>
@@ -719,8 +790,13 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Retrieval service</td>
-<td>FTS5 file, rebuilt by hand</td>
-<td>A search engine, refreshed when the schema changes</td>
+<td>One file with FTS5 and vectors, rebuilt at the next start after a change</td>
+<td>A search engine with vector search, refreshed when the schema changes</td>
+</tr>
+<tr>
+<td>Descriptions</td>
+<td>Written by a 4B model, correcting them is optional</td>
+<td>A larger model, and an owner for each table who approves the text</td>
 </tr>
 <tr>
 <td>SQL service</td>
@@ -767,12 +843,15 @@ services/
   retrieval/
     api.py             POST /search, /values, /facts
     index.py           table, definition and value search
+    embed.py           text to vectors
     memory.py          saved facts (M8, not built yet)
   sql/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
     warehouse.py       read-only connection, allow-list, limits
-jobs/                  build the warehouse and the index
+jobs/
+  prepare.py           copy, describe, index: only what has changed
+  describe.py          the model explains tables and columns
 evals/                 dataset, run, faults, grade, report
 sample/                small shop database for the quick start
 tests/                 all tests, with a scripted fake model
@@ -832,6 +911,12 @@ docker compose up        # starts with the sample database
 <td>Built</td>
 </tr>
 <tr>
+<td><strong>M5</strong> Context</td>
+<td>AI descriptions, search by meaning, list of all tables</td>
+<td>The new search is compared with the old one on dev and test</td>
+<td>Built</td>
+</tr>
+<tr>
 <td><strong>M6</strong> Evaluation</td>
 <td>Model running on this laptop, reliability suite, 30 investigations, E1 to E6</td>
 <td>Speed and tool use are measured first, then results are reported on dev and test</td>
@@ -876,6 +961,10 @@ docker compose up        # starts with the sample database
 <tr>
 <td>Definitions are easier to find than real company documents, because each was written for one question</td>
 <td>Stated as a limitation. Reworded questions in E3 test it</td>
+</tr>
+<tr>
+<td>A generated description is wrong and misleads the model that answers</td>
+<td>Marked as a guess until a person has checked it. E3 compares generated with human descriptions</td>
 </tr>
 <tr>
 <td>Value lookup and memory add little on the benchmark</td>
@@ -932,8 +1021,16 @@ docker compose up        # starts with the sample database
 <td>One service owns the database, opens it read-only, and refuses anything but a single <code>SELECT</code></td>
 </tr>
 <tr>
+<td>How does the RAG part work?</td>
+<td>Context is added twice: a model describes the database once, and search picks what each question needs. Exact words and meaning are searched separately, because merging them lost tables</td>
+</tr>
+<tr>
 <td>Why no LangChain or vector database?</td>
-<td>The loop is small, and keyword search with foreign keys already finds all tables for 95% of questions. Embeddings get a fair test in E3</td>
+<td>The loop is small, and comparing fewer than 1,000 vectors takes under a millisecond. A vector database would be one more thing to run</td>
+</tr>
+<tr>
+<td>Can the generated descriptions be wrong?</td>
+<td>Yes, and some are. They are marked as guesses, people can correct them, and their own text always wins</td>
 </tr>
 <tr>
 <td>Do you use MCP?</td>
@@ -999,7 +1096,7 @@ docker compose up        # starts with the sample database
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const cases=[
 {q:'What separates loans that go bad: region, or monthly payment?',s:[
-['Code','search','Finds only loan and account. The loan description explains the codes: B is not paid, D is in debt.'],
+['Code','search','Finds loan, account and four others, but not where the regions are. The loan description explains the codes: B is not paid, D is in debt.'],
 ['Model','make_plan','Compare regions, compare payment sizes, decide which separates loans better.'],
 ['Model','find_tables','“Region of an account” finds the district table, and that A3 is the region.'],
 ['Model','run_query','By region: seven of eight lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.'],
@@ -1009,12 +1106,12 @@ const cases=[
 t:'Monthly payment separates bad loans more clearly than region does. This is a link, not a cause.',
 c:['Share of loans that went bad, by monthly payment',[['Under 2,000',3.1],['2,000 to 3,999',9.1],['4,000 to 5,999',11.3],['6,000 and over',20.4]]]},
 {q:'How many accounts in East Bohemia are billed after each transaction?',s:[
-['Code','search','Finds 9 tables, including account and district, and the definition: \'POPLATEK PO OBRATU\' means issuance after transaction.'],
+['Code','search','Finds 7 tables, including account and district, and the definition: \'POPLATEK PO OBRATU\' means issuance after transaction.'],
 ['Model','run_query','Returns 0. Valid SQL, wrong answer.',"SELECT COUNT(*) FROM account a\nJOIN district d ON a.district_id = d.district_id\nWHERE d.A3 = 'East Bohemia'\n  AND a.frequency = 'POPLATEK PO OBRATU'",1],
 ['Model','find_values','“East Bohemia” is stored as east Bohemia, in district.A3.'],
 ['Model','submit','Passes the gate with d.A3 = \'east Bohemia\'.']],a:'13',t:'accounts in east Bohemia are billed after each transaction.'},
 {q:'Which employees took sick leave last month?',s:[
-['Code','search','Best matches are posts, member, users and schools. None describes employees or leave.'],
+['Code','search','What comes closest is yearmonth, posts, loan and Patient. None describes employees or leave.'],
 ['Model','decline','Nothing in the warehouse can answer this.']],a:'Declined',t:'No table records employees or their leave.'}];
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
 const box=$('.cases'),tr=$('#trace'),an=$('#answer');

@@ -38,6 +38,7 @@ while ($true) {
     }
 }
 $env:MODEL_NAME = $name
-docker compose up --detach --build --wait agent
+# The services read the database files when they start, so they start again after new data.
+docker compose up --detach --build --force-recreate --wait agent
 if ($LASTEXITCODE) { throw 'The app did not start.' }
 Write-Host 'Ready: http://localhost:8300'

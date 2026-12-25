@@ -19,6 +19,7 @@ from contracts.agent import Answer, AskRequest, Info, Settings
 from contracts.retrieval import Definition, SearchResponse
 from evals import dataset
 from evals.search import needed_tables
+from services.retrieval import embed
 from services.retrieval.index import Index
 
 RUNS = Path(__file__).resolve().parent.parent / "runs"
@@ -73,7 +74,7 @@ def main() -> None:
         for question in questions
         if (question.id, attempt) not in done
     ]
-    index = Index(dataset.INDEX) if args.context == "perfect" else None
+    index = Index(dataset.INDEX, embed.load()) if args.context == "perfect" else None
     started = time.perf_counter()
     with output.open("a", encoding="utf-8") as file:
         for number, (question, attempt) in enumerate(todo, start=1):
@@ -82,7 +83,7 @@ def main() -> None:
                 system=args.system,
                 settings=Settings(
                     temperature=args.temperature,
-                    definitions=0 if args.context == "no-definitions" else 3,
+                    **({"definitions": 0} if args.context == "no-definitions" else {}),
                     context=_perfect_context(index, question) if index else None,
                     write_text=False,  # Only the query is graded.
                 ),

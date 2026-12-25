@@ -17,7 +17,8 @@ def solve(run: Run) -> Solution:
     found = yield from first_search(run)
     mode = run.request.mode
     system = prompts.AGENT if mode == "question" else prompts.INVESTIGATOR
-    messages = prompts.messages(system, prompts.question(run.request.question, found))
+    first = prompts.question(run.request.question, found, can_search=True)
+    messages = prompts.messages(system, first)
     allowed = tools.names(mode)
     schemas = tools.schemas(allowed)
     seen: set[tuple[str, str]] = set()

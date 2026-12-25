@@ -9,6 +9,7 @@ from fastapi import FastAPI, Header
 
 from contracts import TRACE_HEADER
 from contracts.retrieval import SearchRequest, SearchResponse, ValuesRequest, ValuesResponse
+from services.retrieval import embed
 from services.retrieval.index import Index
 
 log = logging.getLogger("uvicorn.error")
@@ -38,4 +39,5 @@ def create_app(index: Index) -> FastAPI:
 
 
 def app() -> FastAPI:
-    return create_app(Index(Path(os.environ.get("INDEX_PATH", "/data/index.db"))))
+    path = Path(os.environ.get("INDEX_PATH", "/data/index.db"))
+    return create_app(Index(path, embed.load()))

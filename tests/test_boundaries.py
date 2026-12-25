@@ -1,6 +1,8 @@
-"""Services may share `contracts` and nothing else."""
+"""Services may share `contracts` and nothing else, and nothing may leave the computer."""
 
 import ast
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -23,3 +25,19 @@ def test_service_imports_only_itself_and_contracts(service):
             for module in modules:
                 if module.split(".")[0] in ours:
                     assert module.startswith(f"services.{service}"), f"{path} imports {module}"
+
+
+def test_the_embedding_runtime_reports_nothing():
+    """It reads the setting when it is imported, so a new process is needed to see the order."""
+    code = """
+import os, sys
+class Watch:
+    def find_spec(self, name, *_):
+        if name == "onnxruntime":
+            print("off" if os.environ.get("ORT_DISABLE_TELEMETRY") == "1" else "ON")
+sys.meta_path.insert(0, Watch())
+import services.retrieval.embed
+"""
+    run = [sys.executable, "-c", code]
+    root = SERVICES.parent
+    assert subprocess.run(run, cwd=root, capture_output=True, text=True).stdout.strip() == "off"
