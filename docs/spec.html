@@ -71,7 +71,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <p class="lede">Ask in plain English, and get an answer with a chart and the queries behind it.</p>
 <p>This is a RAG system for databases. A model describes every table and column once. For each question, the system retrieves the context that matters, and an agent uses it to write SQL, run it and correct it.</p>
 <p>It runs locally on a small model, and it is measured against simpler systems. The research question: when does a task need an agent, and when is a fixed pipeline enough?</p>
-<p><strong>24 December 2026: the system is built and runs with Qwen3.5-4B. Search has been measured. The accuracy of the answers has not.</strong> See the <a href="#system">system overview</a> and the <a href="#decisions">decisions</a>.</p>
+<p><strong>25 December 2026: the system is built and runs with Qwen3.5-4B. Search has been measured. The accuracy of the answers has not.</strong> See the <a href="#system">system overview</a> and the <a href="#decisions">decisions</a>.</p>
 <h2 class="pick">Pick a request</h2>
 <div class="cases" role="group" aria-label="Pick a request"></div>
 <div id="answer" aria-live="polite"></div>
@@ -79,7 +79,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <div>
 <h2 class="pick" style="margin-top:0">What the agent does</h2>
 <div id="trace"></div>
-<p class="note">The model’s steps are scripted by hand to show the design, because no real model has been run yet. Search results and query results are real outputs from the merged database.</p>
+<p class="note">The model’s steps are scripted by hand to show the design. They are not a recording of a real model. Search results and query results are real outputs from the merged database.</p>
 </div>
 </header>
 
@@ -148,15 +148,15 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 
 <section class="band field" id="system"><div class="in">
 <h2>System overview</h2>
-<div class="two"><figure><svg viewBox="0 0 360 484" style="max-width:560px" role="img" aria-label="System overview: the web page and the evaluation call the Agent service. It calls Retrieval, SQL and the Model server. Only Retrieval opens index.db and memory.db, and only SQL opens warehouse.db. The three services run in Docker Compose; the model server runs directly on Windows."><defs><marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><rect class="box" x="4" y="4" width="220" height="48"/><text class="t" x="13" y="25">Web page</text><text x="13" y="43">answers, charts, live steps</text>
+<div class="two"><figure><svg viewBox="0 0 360 484" style="max-width:560px" role="img" aria-label="System overview: the web page and the evaluation call the Agent service. It calls Retrieval, SQL and the Model server. Only Retrieval opens index.db, and only SQL opens warehouse.db. The three services run in Docker Compose; the model server runs directly on Windows."><defs><marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><rect class="box" x="4" y="4" width="220" height="48"/><text class="t" x="13" y="25">Web page</text><text x="13" y="43">answers, charts, live steps</text>
 <rect class="box" x="264" y="4" width="92" height="48"/><text class="t" x="273" y="25">Evaluation</text><text x="273" y="43">same API</text>
 <path class="w" d="M114 52V106" marker-end="url(#c)"/><text x="121" y="74">POST /ask</text><path class="w" d="M310 52V80H196V106" marker-end="url(#c)"/><text x="4" y="82">Docker Compose</text><rect class="w" x="4" y="88" width="220" height="392" stroke-dasharray="5 4"/><g class="hotbox"><rect class="box" x="14" y="108" width="200" height="80" style="fill:var(--hot)"/><text class="t" x="23" y="129">Agent service</text><text x="23" y="147">loop, rules, answers</text><text x="23" y="164">charts, traces</text>
 </g><path class="w" d="M214 148H262" marker-end="url(#c)"/><text x="229" y="141">chat</text><rect class="box" x="264" y="108" width="92" height="80"/><text class="t" x="273" y="129">Model</text><text x="273" y="147">llama.cpp</text><text x="273" y="164">on Windows</text>
-<path class="w" d="M61 188V238" marker-end="url(#c)"/><text x="68" y="218">search</text><path class="w" d="M166 188V238" marker-end="url(#c)"/><text x="173" y="218">SQL</text><rect class="box" x="14" y="240" width="95" height="82"/><text class="t" x="23" y="261">Retrieval</text><text x="23" y="279">/search</text><text x="23" y="296">/values</text><text x="23" y="313">/facts</text>
+<path class="w" d="M61 188V238" marker-end="url(#c)"/><text x="68" y="218">search</text><path class="w" d="M166 188V238" marker-end="url(#c)"/><text x="173" y="218">SQL</text><rect class="box" x="14" y="240" width="95" height="82"/><text class="t" x="23" y="261">Retrieval</text><text x="23" y="279">/search</text><text x="23" y="296">/values</text>
 <rect class="box" x="119" y="240" width="95" height="82"/><text class="t" x="128" y="261">SQL</text><text x="128" y="279">/run</text><text x="128" y="296">hard checks</text>
-<path class="w" d="M61 322V364" marker-end="url(#c)"/><text x="68" y="347">uses</text><path class="w" d="M166 322V364" marker-end="url(#c)"/><text x="173" y="347">reads</text><rect class="box" x="14" y="366" width="95" height="44"/><text x="20" y="384">index.db</text><text x="20" y="401">memory.db</text>
+<path class="w" d="M61 322V364" marker-end="url(#c)"/><text x="68" y="347">uses</text><path class="w" d="M166 322V364" marker-end="url(#c)"/><text x="173" y="347">reads</text><rect class="box" x="14" y="366" width="95" height="44"/><text x="20" y="384">index.db</text><text x="20" y="401">read-only</text>
 <rect class="box" x="119" y="366" width="95" height="44"/><text x="125" y="384">warehouse.db</text><text x="125" y="401">read-only</text>
-<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Prepare job</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">The prepare job copies the data, lets the model describe it, and creates index.db and warehouse.db. memory.db is planned for M8.</figcaption></figure><div>
+<path class="w" d="M61 444V412" marker-end="url(#c)"/><path class="w" d="M166 444V412" marker-end="url(#c)"/><text x="113" y="432" text-anchor="middle">write once</text><rect class="box" x="14" y="444" width="200" height="30"/><text class="t" x="114" y="464" text-anchor="middle">Prepare job</text><text x="236" y="268">Only this service</text><text x="236" y="285">can open the</text><text x="236" y="302">warehouse</text></svg><figcaption class="cap">The prepare job copies the data, lets the model describe it, and creates index.db and warehouse.db.</figcaption></figure><div>
 
 <p><strong>One request.</strong> The page sends <code>POST /ask</code>. The agent service asks Retrieval for tables and definitions, then alternates between the model and the tools. Every step appears on the page as it happens. The last event carries the answer, chart, rows, SQL and sources. The laptop runs a single model, so requests are handled one at a time.</p>
 <ul>
@@ -182,8 +182,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Retrieval</td>
-<td><code>/search</code>, <code>/values</code>, <code>/facts</code></td>
-<td><code>index.db</code>, <code>memory.db</code></td>
+<td><code>/search</code>, <code>/values</code></td>
+<td><code>index.db</code></td>
 <td>Holds everything the agent knows, and is the only one that needs the embedding model</td>
 </tr>
 <tr>
@@ -200,13 +200,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
+<p><strong>Planned for M8:</strong> Retrieval also gets <code>/facts</code> and its own <code>memory.db</code>.</p>
 <p><strong>What the split costs.</strong> More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.</p>
 </div></section>
 
 <section class="band" id="agent"><div class="in">
 <h2>Agent flow: the model chooses the route, code decides what is allowed</h2>
 <div class="two"><figure><svg viewBox="0 0 360 478" style="max-width:520px" role="img" aria-label="Agent flow: a request goes to search, then to the agent, which calls tools in a loop. Submitted SQL passes a gate, runs read-only on the warehouse, and becomes an answer. Rejected SQL goes back to the agent."><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><text x="12" y="14">Question or investigation</text><path class="w" d="M97 20V40" marker-end="url(#a)"/><rect class="box" x="12" y="42" width="170" height="46"/><text class="t" x="21" y="63">Search</text><text x="21" y="81">code</text>
-<path class="w" d="M182 65H230" marker-end="url(#a)"/><text x="190" y="59">reads</text><rect class="box" x="232" y="42" width="120" height="46"/><text class="t" x="241" y="63">Knowledge</text><text x="241" y="81">index, memory</text>
+<path class="w" d="M182 65H230" marker-end="url(#a)"/><text x="190" y="59">reads</text><rect class="box" x="232" y="42" width="120" height="46"/><text class="t" x="241" y="63">Knowledge</text><text x="241" y="81">index.db</text>
 <path class="w" d="M97 88V132" marker-end="url(#a)"/><text x="105" y="114">tables, definitions</text><g class="hotbox"><rect class="box" x="12" y="134" width="170" height="76" style="fill:var(--hot)"/><text class="t" x="21" y="155">Agent</text><text x="21" y="173">model picks each step</text><text x="21" y="190">8 or 20 steps at most</text>
 </g><path class="w" d="M182 152H230" marker-end="url(#a)"/><text x="190" y="146">calls</text><path class="w" d="M232 174H184" marker-end="url(#a)"/><text x="192" y="188">result</text><rect class="box" x="232" y="134" width="120" height="62"/><text class="t" x="241" y="155">Tools</text><text x="241" y="173">search, look up,</text><text x="241" y="190">query, chart</text>
 <path class="w" d="M320 134V90" marker-end="url(#a)"/><text x="313" y="116" text-anchor="end">reads</text><path class="w" d="M336 196V340" marker-end="url(#a)"/><text x="329" y="310" text-anchor="end">reads</text><path class="w" d="M97 210V240" marker-end="url(#a)"/><text x="89" y="229" text-anchor="end">submit</text><path class="w" d="M182 262H208V202H184" marker-end="url(#a)"/><text x="215" y="238">rejected, why</text><rect class="box" x="12" y="242" width="170" height="62"/><text class="t" x="21" y="263">Gate</text><text x="21" y="281">one SELECT, compiles,</text><text x="21" y="298">values exist</text>
@@ -386,7 +387,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Values</td>
-<td>About 435,000 distinct text values from 297 columns</td>
+<td>About 435,000 distinct text values from 296 columns</td>
 </tr>
 </tbody>
 </table>
@@ -442,10 +443,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <li><strong>Generated descriptions were as good for search as human ones.</strong> With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.</li>
 <li><strong>Limits.</strong> The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.</li>
 </ul>
-<p><strong>Memory</strong> saves facts learned from past work, such as "East Bohemia is stored as <code>east Bohemia</code>".</p>
+<p><strong>Memory is planned (M8) and not built yet.</strong> It will save facts learned from past work, such as "East Bohemia is stored as <code>east Bohemia</code>".</p>
 <ul>
-<li>Code writes a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.</li>
-<li>The page shows which facts were used, and the user can delete them.</li>
+<li>Code will write a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.</li>
+<li>The page will show which facts were used, and the user can delete them.</li>
 <li>Memory is off in every experiment except E7, so that questions do not influence each other.</li>
 </ul>
 </div></section>
@@ -525,7 +526,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Is autonomy worth its cost on simple tasks?</td>
 </tr>
 <tr>
-<td>E3</td>
+<td>E3 (done)</td>
 <td>Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions</td>
 <td>Do embeddings and generated descriptions find more?</td>
 </tr>
@@ -552,6 +553,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tbody>
 </table>
 <p>One larger hosted model can also run E6, to show whether the design or the small model is the limit. The benchmark data is public, so nothing private leaves the laptop.</p>
+<p>E3 is reported under <a href="#search">Finding the right context</a>. The others are part of M6, and E7 of M8.</p>
 <h3>Metrics</h3>
 <p><strong>Primary for questions: execution accuracy.</strong> Compare the result rows with the reference rows using BIRD's rule: same set of rows, ignoring order and duplicates. Every question also counts as <strong>correct, wrong, or no answer</strong>. A confident wrong answer is worse than none.</p>
 <p><strong>Primary for investigations:</strong> share with the correct final answer. Then share of required facts found, and claims removed for lack of support.</p>
@@ -595,6 +597,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 
 <section class="band" id="reliability"><div class="in">
 <h2>Reliability is tested, not claimed</h2>
+<p>This suite is part of M6 and has not run yet.</p>
 <table class="stack">
 <thead>
 <tr>
@@ -713,7 +716,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <tr>
 <td>Calls between services</td>
 <td><strong>httpx2</strong>, with timeouts and one retry</td>
-<td>Repeating any call is safe: reads change nothing, and saving a fact twice stores it once</td>
+<td>Repeating any call is safe, because every call only reads</td>
 </tr>
 <tr>
 <td>Packaging</td>
@@ -828,34 +831,52 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 services/
   agent/
     api.py             POST /ask (streams steps), web page
+    static/index.html  the web page itself
     systems/
       single.py        A: one call
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
+      common.py        first search and answer, shared by all three
     tools.py           tool definitions, argument validation, dispatch
     gate.py            checks on every final query
     run.py             state of one request
     clients.py         calls to Retrieval, SQL and the model
     answer.py          text, number check, claims
     charts.py          chart rules and checks
-    prompts.py         templates, each with a version id
+    prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
   retrieval/
-    api.py             POST /search, /values, /facts
+    api.py             POST /search, /values
     index.py           table, definition and value search
     embed.py           text to vectors
-    memory.py          saved facts (M8, not built yet)
+    model_files.py     downloads and checks the embedding model
+    text.py            text rules shared by building and searching
   sql/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
     warehouse.py       read-only connection, allow-list, limits
 jobs/
   prepare.py           copy, describe, index: only what has changed
+  warehouse.py         merges the source files
   describe.py          the model explains tables and columns
-evals/                 dataset, run, faults, grade, report
+  facts.py             what code can say for certain about a table
+  index.py             builds index.db
+  download_bird.py     fetches the benchmark
+evals/
+  dataset.py           the questions and the dev/test split
+  run.py               asks the questions and records the answers
+  grade.py             compares results with the reference
+  report.py            compares runs
+  statistics.py        intervals and McNemar's test
+  search.py            measures search on its own (E3)
+  reword.py            says the questions in other words
+  oracle.py            known answers, must score 100%
+  false_rejects.py     valid queries that the checks refuse
+  model_check.py       speed and tool calls of a model
 sample/                small shop database for the quick start
 tests/                 all tests, with a scripted fake model
-compose.yaml
+compose.yaml           all containers, compose.fake.yaml adds a scripted model
+start.ps1              starts the model and the app on Windows
 </code></pre></div>
 <p>Services share only <code>contracts</code> and never import each other's code. The evaluation calls the agent service over HTTP, exactly like the web page. Reference answers are never mounted into any service.</p>
 <p><strong>Quick start.</strong> The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:</p>
@@ -868,7 +889,8 @@ docker compose up        # starts with the sample database
 <li><strong>SQL service:</strong> writes, <code>ATTACH</code>, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and <code>EXPLAIN DELETE</code> compiles.</li>
 <li><strong>Agent rules</strong>, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline.</li>
 <li><strong>Charts:</strong> each result shape gets the right chart.</li>
-<li><strong>Memory:</strong> a fact is saved only after an accepted query.</li>
+<li><strong>Preparing data:</strong> only what has changed is done again, and text from people always wins.</li>
+<li><strong>Search:</strong> words and meaning each keep their own places, and foreign keys add the join tables.</li>
 <li><strong>Contracts:</strong> all three services run together with a fake model server.</li>
 <li><strong>Grader:</strong> row order, duplicates, NULLs, column order, timeout. Every reference must score 100% against itself.</li>
 </ul>
@@ -918,7 +940,7 @@ docker compose up        # starts with the sample database
 </tr>
 <tr>
 <td><strong>M6</strong> Evaluation</td>
-<td>Model running on this laptop, reliability suite, 30 investigations, E1 to E6</td>
+<td>Reliability suite, 30 investigations, E1, E2 and E4 to E6</td>
 <td>Speed and tool use are measured first, then results are reported on dev and test</td>
 <td>Next</td>
 </tr>
@@ -948,7 +970,7 @@ docker compose up        # starts with the sample database
 <tbody>
 <tr>
 <td>Too slow for several model calls per request</td>
-<td>I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). M6 starts by measuring it. If it is too slow, use a smaller model or a hosted one, which is a configuration change</td>
+<td>I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). A first look with the 4B: about 16 tokens written per second, 10 to 35 seconds for a simple question on the sample shop, and 2 minutes for an investigation. The 9B left under 1 GB of memory free. If it is too slow, use a smaller model or a hosted one, which is a configuration change</td>
 </tr>
 <tr>
 <td>The small model uses tools badly, or loses track in long investigations</td>
@@ -1089,14 +1111,14 @@ docker compose up        # starts with the sample database
 <p>This is a starting list, not a full literature review.</p>
 <p><strong>Other sources:</strong> <a href="https://huggingface.co/datasets/birdsql/bird_mini_dev">BIRD Mini-Dev 2026</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-4B">Qwen3.5-4B</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-9B">Qwen3.5-9B</a>, <a href="https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B">Arctic-Text2SQL-R1-7B</a>, <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp server</a>, and the <a href="https://cs329z.stanford.edu/project.html">CS 329Z project guide</a>, used as a quality bar.</p>
 <p><strong>Measured on this machine:</strong> search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.</p>
-<p><strong>Not known yet:</strong> speed on this laptop, accuracy of any system, and how well either model uses tools on this task.</p>
+<p><strong>Not known yet:</strong> speed on the benchmark, accuracy of any system, and how well either model uses tools on this task.</p>
 </div></section>
 <script>
 {
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const cases=[
 {q:'What separates loans that go bad: region, or monthly payment?',s:[
-['Code','search','Finds loan, account and four others, but not where the regions are. The loan description explains the codes: B is not paid, D is in debt.'],
+['Code','search','Finds loan, account and four others, but not district, which holds the regions. The loan description explains the codes: B is not paid, D is in debt.'],
 ['Model','make_plan','Compare regions, compare payment sizes, decide which separates loans better.'],
 ['Model','find_tables','“Region of an account” finds the district table, and that A3 is the region.'],
 ['Model','run_query','By region: seven of eight lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.'],

@@ -1,6 +1,6 @@
 # AI data analyst agent: spec and architecture
 
-Status, 2026-12-24: milestones M1 to M5 are built, and the app runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has not, so there are no accuracy results.
+Status, 2026-12-25: milestones M1 to M5 are built, and the app runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has not, so there are no accuracy results.
 
 ## Summary
 
@@ -31,7 +31,7 @@ The model's steps are scripted by hand to show the design. Search results and qu
 
 **Investigation:** What separates loans that go bad: region, or monthly payment?
 
-1. Search (code) finds `loan`, `account` and four others, but not where the regions are. The `loan` description explains the status codes: B is not paid, D is in debt.
+1. Search (code) finds `loan`, `account` and four others, but not `district`, which holds the regions. The `loan` description explains the status codes: B is not paid, D is in debt.
 2. `make_plan`: compare regions, compare payment sizes, decide which separates loans better.
 3. `find_tables("region of an account")` finds `district`, and that `A3` is the region.
 4. `run_query` by region: seven of eight regions lie between 8.3% and 15.8%. North Bohemia is the exception, with 1.6%.
@@ -72,10 +72,10 @@ The model's steps are scripted by hand to show the design. Search results and qu
  │   └───────┬──────────────────────────┬─────────────┘  │         │ Qwen3.5     │
  │           ▼ search                   ▼ SQL            │         │ on Windows  │
  │   ┌── Retrieval ──────────┐  ┌── SQL ──────────────┐  │         └─────────────┘
- │   │ /search /values /facts│  │ /run, hard checks   │  │
+ │   │ /search, /values      │  │ /run, hard checks   │  │
  │   └───────┬───────────────┘  └───────┬─────────────┘  │
  │           ▼                          ▼ read-only      │
- │   index.db, memory.db          warehouse.db           │
+ │   index.db                     warehouse.db           │
  │           ▲                          ▲                │
  │           └─────── prepare job ──────┘                │
  │                copy, describe, index                  │
@@ -87,7 +87,7 @@ The model's steps are scripted by hand to show the design. Search results and qu
 | Service | API | Owns | Why it is separate |
 | --- | --- | --- | --- |
 | Agent | `POST /ask`, web page | Traces | Changes most often. Keeps nothing between requests, so more copies can run |
-| Retrieval | `/search`, `/values`, `/facts` | `index.db`, `memory.db` | Holds everything the agent knows, and is the only one that needs the embedding model |
+| Retrieval | `/search`, `/values` | `index.db` | Holds everything the agent knows, and is the only one that needs the embedding model |
 | SQL | `/run` | `warehouse.db` | Security. It is the only service that can open the database, so its checks cannot be bypassed |
 | Model | OpenAI-compatible chat API | Model file | Needs the graphics chip. Existing software: llama.cpp |
 
@@ -95,6 +95,8 @@ The model's steps are scripted by hand to show the design. Search results and qu
 - **The hard checks live with the database.** The SQL service refuses anything that is not a single, compiling, read-only `SELECT`, whoever asks.
 - **Direct calls, private network.** Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.
 - **A job, not a service, prepares the data.** It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote.
+
+**Planned for M8:** Retrieval also gets `/facts` and its own `memory.db`.
 
 **What the split costs.** More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.
 
@@ -186,7 +188,7 @@ The question does not say which tables exist, what the business terms mean, or h
 | --- | --- |
 | Tables | 75 tables: names, columns, keys, facts and descriptions. 948 vectors |
 | Definitions | 495 business notes, such as "issuance after transaction means `'POPLATEK PO OBRATU'`" |
-| Values | About 435,000 distinct text values from 297 columns |
+| Values | About 435,000 distinct text values from 296 columns |
 
 ### Finding the right context
 
@@ -211,10 +213,10 @@ The full schema with its descriptions is about 125,000 characters, too much to s
 - **Generated descriptions were as good for search as human ones.** With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.
 - **Limits.** The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.
 
-**Memory** saves facts learned from past work, such as "East Bohemia is stored as `east Bohemia`".
+**Memory is planned (M8) and not built yet.** It will save facts learned from past work, such as "East Bohemia is stored as `east Bohemia`".
 
-- Code writes a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.
-- The page shows which facts were used, and the user can delete them.
+- Code will write a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.
+- The page will show which facts were used, and the user can delete them.
 - Memory is off in every experiment except E7, so that questions do not influence each other.
 
 ## Evaluation: is the agent worth it?
@@ -246,13 +248,15 @@ BIRD normally gives the model the right database and note for each question. Her
 | --- | --- | --- |
 | E1 | Perfect context, our search, search without definitions | Are wrong answers caused by search or by SQL writing? |
 | E2 | Systems A, B and C on questions | Is autonomy worth its cost on simple tasks? |
-| E3 | Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions | Do embeddings and generated descriptions find more? |
+| E3 (done) | Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions | Do embeddings and generated descriptions find more? |
 | E4 | 4B against 9B, plus a SQL specialist model in A and B | Which model should be the default? |
 | E5 | Reliability suite | Does the agent behave well when things go wrong? |
 | E6 | Investigations: agent against a plan written once and never revised | Is adapting to results worth it on complex tasks? |
 | E7 | 20 pairs of questions that share a fact, with memory on and off | Does the second question get easier? |
 
 One larger hosted model can also run E6, to show whether the design or the small model is the limit. The benchmark data is public, so nothing private leaves the laptop.
+
+E3 is reported under [Finding the right context](#finding-the-right-context). The others are part of M6, and E7 of M8.
 
 ### Metrics
 
@@ -281,6 +285,8 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 **The evaluation itself is checked.** A stand-in model that returns every reference query scores 100% on dev through all three systems. So the services, the runner and the grader lose no correct answers, and the safety checks raise no false alarm.
 
 ## Reliability is tested, not claimed
+
+This suite is part of M6 and has not run yet.
 
 | Test | Method | Measure |
 | --- | --- | --- |
@@ -319,7 +325,7 @@ Removing a database creates unanswerable questions with known answers at no labe
 | Language | **Python 3.12**, managed by uv | SQLite safety settings need 3.12 |
 | Service APIs | **FastAPI**, JSON over HTTP | Simple to call, test and document |
 | API contracts | **Pydantic** models in one shared package | Both sides of a call use the same definition |
-| Calls between services | **httpx2**, with timeouts and one retry | Repeating any call is safe: reads change nothing, and saving a fact twice stores it once |
+| Calls between services | **httpx2**, with timeouts and one retry | Repeating any call is safe, because every call only reads |
 | Packaging | **Docker Compose** for our three services | One command starts them, on a private network |
 | Model server | **llama.cpp** with Vulkan, directly on Windows | A container cannot easily use the Intel graphics |
 | Model | **Qwen3.5** 4B (2.74 GB) or 9B (5.68 GB) | Apache 2.0, and small enough for this laptop |
@@ -353,34 +359,52 @@ contracts/             shared Pydantic models for every API
 services/
   agent/
     api.py             POST /ask (streams steps), web page
+    static/index.html  the web page itself
     systems/
       single.py        A: one call
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
+      common.py        first search and answer, shared by all three
     tools.py           tool definitions, argument validation, dispatch
     gate.py            checks on every final query
     run.py             state of one request
     clients.py         calls to Retrieval, SQL and the model
     answer.py          text, number check, claims
     charts.py          chart rules and checks
-    prompts.py         templates, each with a version id
+    prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
   retrieval/
-    api.py             POST /search, /values, /facts
+    api.py             POST /search, /values
     index.py           table, definition and value search
     embed.py           text to vectors
-    memory.py          saved facts (M8, not built yet)
+    model_files.py     downloads and checks the embedding model
+    text.py            text rules shared by building and searching
   sql/
     api.py             POST /run
     checker.py         one SELECT, compiles against the schema
     warehouse.py       read-only connection, allow-list, limits
 jobs/
   prepare.py           copy, describe, index: only what has changed
+  warehouse.py         merges the source files
   describe.py          the model explains tables and columns
-evals/                 dataset, run, faults, grade, report
+  facts.py             what code can say for certain about a table
+  index.py             builds index.db
+  download_bird.py     fetches the benchmark
+evals/
+  dataset.py           the questions and the dev/test split
+  run.py               asks the questions and records the answers
+  grade.py             compares results with the reference
+  report.py            compares runs
+  statistics.py        intervals and McNemar's test
+  search.py            measures search on its own (E3)
+  reword.py            says the questions in other words
+  oracle.py            known answers, must score 100%
+  false_rejects.py     valid queries that the checks refuse
+  model_check.py       speed and tool calls of a model
 sample/                small shop database for the quick start
 tests/                 all tests, with a scripted fake model
-compose.yaml
+compose.yaml           all containers, compose.fake.yaml adds a scripted model
+start.ps1              starts the model and the app on Windows
 ```
 
 Services share only `contracts` and never import each other's code. The evaluation calls the agent service over HTTP, exactly like the web page. Reference answers are never mounted into any service.
@@ -399,7 +423,8 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 - **SQL service:** writes, `ATTACH`, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and `EXPLAIN DELETE` compiles.
 - **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline.
 - **Charts:** each result shape gets the right chart.
-- **Memory:** a fact is saved only after an accepted query.
+- **Preparing data:** only what has changed is done again, and text from people always wins.
+- **Search:** words and meaning each keep their own places, and foreign keys add the join tables.
 - **Contracts:** all three services run together with a fake model server.
 - **Grader:** row order, duplicates, NULLs, column order, timeout. Every reference must score 100% against itself.
 
@@ -412,7 +437,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | **M3** Agent | System C for questions | Every rule that code enforces has a passing test | Built |
 | **M4** Investigations | Plan, chart and finish tools | An investigation runs end to end with a scripted model | Built |
 | **M5** Context | AI descriptions, search by meaning, list of all tables | The new search is compared with the old one on dev and test | Built |
-| **M6** Evaluation | Model running on this laptop, reliability suite, 30 investigations, E1 to E6 | Speed and tool use are measured first, then results are reported on dev and test | Next |
+| **M6** Evaluation | Reliability suite, 30 investigations, E1, E2 and E4 to E6 | Speed and tool use are measured first, then results are reported on dev and test | Next |
 | **M7** Evidence | Failure analysis, README with results, recorded demo | Results are final, and a stranger can run the quick start | |
 | **M8** Memory (optional) | Saved facts, 20 question pairs | E7 is reported | |
 
@@ -422,7 +447,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 
 | Risk | Response |
 | --- | --- |
-| Too slow for several model calls per request | I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). A first look with the 4B: about 16 tokens written per second, 12 to 23 seconds for a simple question on the sample shop, and 2 minutes for an investigation. The 9B left under 1 GB of memory free. If it is too slow, use a smaller model or a hosted one, which is a configuration change |
+| Too slow for several model calls per request | I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). A first look with the 4B: about 16 tokens written per second, 10 to 35 seconds for a simple question on the sample shop, and 2 minutes for an investigation. The 9B left under 1 GB of memory free. If it is too slow, use a smaller model or a hosted one, which is a configuration change |
 | The small model uses tools badly, or loses track in long investigations | M6 tries one investigation before the full runs. Compare 4B, 9B and one hosted model |
 | Tool-use scores disagree between sizes | The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). E4 decides on our own task |
 | Definitions are easier to find than real company documents, because each was written for one question | Stated as a limitation. Reworded questions in E3 test it |
@@ -472,4 +497,4 @@ This is a starting list, not a full literature review.
 
 **Measured on this machine:** search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.
 
-**Not known yet:** speed on this laptop, accuracy of any system, and how well either model uses tools on this task.
+**Not known yet:** speed on the benchmark, accuracy of any system, and how well either model uses tools on this task.
