@@ -97,7 +97,11 @@ def run_query(run: Run, args: RunQuery) -> Outcome:
     response = run.sql(args.sql)
     if response.error:
         return Outcome(f"Error: {gate.explain(response.error)}", ok=False)
-    return Outcome(prompts.show_result(run.keep(args.sql, response)))
+    text = prompts.show_result(run.keep(args.sql, response))
+    # In a question, submit makes this check. The queries of an investigation are never submitted.
+    if run.request.mode == "investigation" and (missing := gate.missing_values(run, response)):
+        text += f"\n\nCheck this first: {' '.join(missing)}"
+    return Outcome(text)
 
 
 def submit(run: Run, args: Submit) -> Outcome:

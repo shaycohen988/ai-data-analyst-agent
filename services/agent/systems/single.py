@@ -1,4 +1,4 @@
-"""System A: one model call. No feedback, no repair."""
+"""System A: one model call writes the SQL. No feedback, no repair."""
 
 import time
 

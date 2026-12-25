@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>AI data analyst agent</title>
-<meta name="claude:search" content="Design spec for an AI data analyst agent that answers plain-English questions from a real database using a small local model. Pick a sample request to see its steps, answer and chart. Covers the system overview, services, agent rules, search, charts, evaluation, reliability tests, safety, tech stack, milestones and interview questions. Black, white and mint page. Also known as a text-to-SQL technical design doc.">
+<meta name="claude:search" content="Design spec for an AI data analyst agent that answers plain-English questions from a real database using a small local model. Pick a sample request to see its steps, answer and chart. Covers the system overview, services, agent rules, search, charts, evaluation, failure handling, safety, tech stack and risks. Black, white and mint page. Also known as a text-to-SQL technical design doc.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
 <style>
@@ -70,7 +70,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <h1>AI data analyst agent</h1>
 <p class="lede">Ask in plain English, and get an answer with a chart and the queries behind it.</p>
 <p>This is a RAG system for databases. A model describes every table and column once. For each question, the system retrieves the context that matters, and an agent uses it to write SQL, run it and correct it.</p>
-<p>It runs locally on a small model, and it is measured against simpler systems. The research question: when does a task need an agent, and when is a fixed pipeline enough?</p>
+<p>It runs locally on a small model, and it can be compared with two simpler systems. The research question: when does a task need an agent, and when is a fixed pipeline enough?</p>
 <p><strong>25 December 2026: the system is built and runs with Qwen3.5-4B. Search has been measured. The accuracy of the answers has not.</strong> See the <a href="#system">system overview</a> and the <a href="#decisions">decisions</a>.</p>
 <h2 class="pick">Pick a request</h2>
 <div class="cases" role="group" aria-label="Pick a request"></div>
@@ -83,7 +83,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </div>
 </header>
 
-<nav aria-label="Sections"><div class="scroll"><a href="#decisions">Decisions</a><a href="#system">System overview</a><a href="#agent">Agent</a><a href="#answers">Charts</a><a href="#search">Search</a><a href="#evaluation">Evaluation</a><a href="#reliability">Reliability</a><a href="#safety">Safety</a><a href="#stack">Tech stack</a><a href="#code">Code</a><a href="#milestones">Milestones</a><a href="#interview">Interview</a><a href="#sources">Sources</a></div></nav>
+<nav aria-label="Sections"><div class="scroll"><a href="#decisions">Decisions</a><a href="#system">System overview</a><a href="#agent">Agent</a><a href="#answers">Charts</a><a href="#search">Search</a><a href="#evaluation">Evaluation</a><a href="#reliability">Reliability</a><a href="#safety">Safety</a><a href="#stack">Tech stack</a><a href="#code">Code</a><a href="#risks">Risks</a><a href="#sources">Sources</a></div></nav>
 
 <section class="band" id="decisions"><div class="in">
 <h2>Decisions</h2>
@@ -103,7 +103,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Scope</td>
-<td><strong>Questions, charts and investigations.</strong> Memory last, and only if time allows</td>
+<td><strong>Questions, charts and investigations</strong></td>
 <td>Investigations are what make an agent necessary</td>
 </tr>
 <tr>
@@ -123,7 +123,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Model</td>
-<td><strong>Start with Qwen3.5-4B.</strong> Choose between 4B and 9B on the dev questions</td>
+<td><strong>Qwen3.5-4B by default.</strong> <code>start.ps1</code> can also start the 9B</td>
 <td>Published tool-use scores disagree on which is better</td>
 </tr>
 <tr>
@@ -139,7 +139,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <tr>
 <td>Order of work</td>
 <td><strong>Build first, evaluate after</strong></td>
-<td>The model check comes once the code is ready. The risk is stated under Milestones</td>
+<td>The model check comes once the code is ready. The cost is stated under Risks</td>
 </tr>
 </tbody>
 </table>
@@ -200,16 +200,15 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p><strong>Planned for M8:</strong> Retrieval also gets <code>/facts</code> and its own <code>memory.db</code>.</p>
 <p><strong>What the split costs.</strong> More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.</p>
 </div></section>
 
 <section class="band" id="agent"><div class="in">
 <h2>Agent flow: the model chooses the route, code decides what is allowed</h2>
-<div class="two"><figure><svg viewBox="0 0 360 478" style="max-width:520px" role="img" aria-label="Agent flow: a request goes to search, then to the agent, which calls tools in a loop. Submitted SQL passes a gate, runs read-only on the warehouse, and becomes an answer. Rejected SQL goes back to the agent."><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><text x="12" y="14">Question or investigation</text><path class="w" d="M97 20V40" marker-end="url(#a)"/><rect class="box" x="12" y="42" width="170" height="46"/><text class="t" x="21" y="63">Search</text><text x="21" y="81">code</text>
+<div class="two"><figure><svg viewBox="0 0 360 478" style="max-width:520px" role="img" aria-label="Agent flow: a question goes to search, then to the agent, which calls tools in a loop. Submitted SQL passes a gate, runs read-only on the warehouse, and becomes an answer. Rejected SQL goes back to the agent."><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs><text x="12" y="14">Question</text><path class="w" d="M97 20V40" marker-end="url(#a)"/><rect class="box" x="12" y="42" width="170" height="46"/><text class="t" x="21" y="63">Search</text><text x="21" y="81">code</text>
 <path class="w" d="M182 65H230" marker-end="url(#a)"/><text x="190" y="59">reads</text><rect class="box" x="232" y="42" width="120" height="46"/><text class="t" x="241" y="63">Knowledge</text><text x="241" y="81">index.db</text>
-<path class="w" d="M97 88V132" marker-end="url(#a)"/><text x="105" y="114">tables, definitions</text><g class="hotbox"><rect class="box" x="12" y="134" width="170" height="76" style="fill:var(--hot)"/><text class="t" x="21" y="155">Agent</text><text x="21" y="173">model picks each step</text><text x="21" y="190">8 or 20 steps at most</text>
-</g><path class="w" d="M182 152H230" marker-end="url(#a)"/><text x="190" y="146">calls</text><path class="w" d="M232 174H184" marker-end="url(#a)"/><text x="192" y="188">result</text><rect class="box" x="232" y="134" width="120" height="62"/><text class="t" x="241" y="155">Tools</text><text x="241" y="173">search, look up,</text><text x="241" y="190">query, chart</text>
+<path class="w" d="M97 88V132" marker-end="url(#a)"/><text x="105" y="114">tables, definitions</text><g class="hotbox"><rect class="box" x="12" y="134" width="170" height="76" style="fill:var(--hot)"/><text class="t" x="21" y="155">Agent</text><text x="21" y="173">model picks each step</text><text x="21" y="190">8 steps at most</text>
+</g><path class="w" d="M182 152H230" marker-end="url(#a)"/><text x="190" y="146">calls</text><path class="w" d="M232 174H184" marker-end="url(#a)"/><text x="192" y="188">result</text><rect class="box" x="232" y="134" width="120" height="62"/><text class="t" x="241" y="155">Tools</text><text x="241" y="173">search, look up,</text><text x="241" y="190">run a query</text>
 <path class="w" d="M320 134V90" marker-end="url(#a)"/><text x="313" y="116" text-anchor="end">reads</text><path class="w" d="M336 196V340" marker-end="url(#a)"/><text x="329" y="310" text-anchor="end">reads</text><path class="w" d="M97 210V240" marker-end="url(#a)"/><text x="89" y="229" text-anchor="end">submit</text><path class="w" d="M182 262H208V202H184" marker-end="url(#a)"/><text x="215" y="238">rejected, why</text><rect class="box" x="12" y="242" width="170" height="62"/><text class="t" x="21" y="263">Gate</text><text x="21" y="281">one SELECT, compiles,</text><text x="21" y="298">values exist</text>
 <path class="w" d="M97 304V340" marker-end="url(#a)"/><text x="89" y="326" text-anchor="end">passes</text><rect class="box" x="12" y="342" width="170" height="46"/><text class="t" x="21" y="363">Run query</text><text x="21" y="381">read-only, 10 s limit</text>
 <path class="w" d="M182 365H230" marker-end="url(#a)"/><text x="190" y="359">reads</text><rect class="box" x="232" y="342" width="120" height="46"/><text class="t" x="241" y="363">Warehouse</text><text x="241" y="381">75 tables</text>
@@ -278,7 +277,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </thead>
 <tbody>
 <tr>
-<td>Every final query passes the gate</td>
+<td>The final query of a question passes the gate</td>
 <td>Unchecked answers</td>
 </tr>
 <tr>
@@ -286,7 +285,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Endless loops</td>
 </tr>
 <tr>
-<td>A repeated call gets one warning, then the run ends</td>
+<td>The first repeated call gets a warning, the second ends the run</td>
 <td>Getting stuck</td>
 </tr>
 <tr>
@@ -298,7 +297,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Changed or leaked data</td>
 </tr>
 <tr>
-<td>10 seconds and 100 rows per query</td>
+<td>10 seconds and 100 rows per query. A single long built-in function can exceed the time</td>
 <td>Runaway queries</td>
 </tr>
 <tr>
@@ -311,14 +310,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning.</p>
+<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, <code>run_query</code> adds the warning about missing values to the result, and <code>finish</code> checks the claims.</p>
 <p><strong>Text in the database is untrusted.</strong> A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.</p>
 </div></section>
 
 <section class="band field" id="answers"><div class="in">
 <h2>Answers and charts</h2>
 <p>Each request ends as <strong>answered</strong>, <strong>declined</strong> (the data cannot answer it) or <strong>failed</strong> (no reliable query was found). A failure is stated plainly and never hidden behind a guess.</p>
-<p><strong>Invented numbers are caught.</strong> The table and chart come directly from the database. The model writes only the text, and code checks that every number in it appears in the result, in its SQL, or in the question. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.</p>
+<p><strong>Invented numbers are caught.</strong> The table and chart come directly from the database. The model writes only the text, and code checks that every number in an answer or a claim appears in the result, in its SQL, or in the question. A question falls back to a fixed template. An investigation returns the claim to the model once, then removes it.</p>
 <p><strong>Code picks the chart</strong> from the shape of the result:</p>
 <table class="stack">
 <thead>
@@ -351,7 +350,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tbody>
 </table>
 <p>In an investigation the agent chooses the chart type and columns with <code>make_chart</code>, and code checks the choice. The model never writes chart code. The browser draws charts with Vega-Lite, and the table and SQL stay visible below.</p>
-<p>Charts matter most in investigations. Of the 496 usable reference results, 334 have a single row and 123 have 2 to 50 rows.</p>
 </div></section>
 
 <section class="band" id="search"><div class="in">
@@ -365,7 +363,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </ol>
 <ul>
 <li><strong>What people write always wins.</strong> The model fills gaps only. Its text is one readable file, and corrections in it are never overwritten.</li>
-<li><strong>Guesses are marked as guesses.</strong> The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.</li>
+<li><strong>Guesses about columns are marked as guesses.</strong> The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.</li>
 <li><strong>The other words are used for search only,</strong> because a wrong synonym would mislead the model that answers.</li>
 <li><strong>It works without the model too.</strong> Then the index holds names and examples, and the next start tries again.</li>
 </ul>
@@ -395,7 +393,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <p>The full schema with its descriptions is about 125,000 characters, too much to send to a small local model for every question. Search is necessary here, not decoration.</p>
 <ul>
 <li><strong>Words and meaning each fill two of the four places.</strong> Merging both into one ranking lost tables that only one of them finds. "Who is Batman?" shares no word with any table, and only the vectors lead to <code>superhero</code>.</li>
-<li><strong>Foreign keys add the join tables,</strong> which rarely share words or meaning with the question. In an early test on all questions, they raised the share with every needed table from 68% to 95%.</li>
+<li><strong>Foreign keys add the join tables,</strong> which rarely share words or meaning with the question.</li>
 <li><strong>Definitions are found by words only.</strong> Vectors found fewer of the right ones.</li>
 <li><strong>The names of all tables are always sent</strong> to the agent. They are short, and they stop it from declining when the first search missed something.</li>
 <li><strong>Five tables or fewer are sent in full,</strong> because choosing could only go wrong.</li>
@@ -443,12 +441,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <li><strong>Generated descriptions were as good for search as human ones.</strong> With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.</li>
 <li><strong>Limits.</strong> The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.</li>
 </ul>
-<p><strong>Memory is planned (M8) and not built yet.</strong> It will save facts learned from past work, such as "East Bohemia is stored as <code>east Bohemia</code>".</p>
-<ul>
-<li>Code will write a fact only after a query that used it was accepted, or when the user confirms a definition. The model cannot write free text into memory, which limits how far a mistake can spread.</li>
-<li>The page will show which facts were used, and the user can delete them.</li>
-<li>Memory is off in every experiment except E7, so that questions do not influence each other.</li>
-</ul>
 </div></section>
 
 <section class="band field" id="evaluation"><div class="in">
@@ -489,20 +481,19 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Final gate</td>
-<td>Yes</td>
+<td>Yes, but its warnings are ignored</td>
 <td>Yes</td>
 <td>Yes</td>
 </tr>
 </tbody>
 </table>
-<p>B and C have the same information available. So A against B shows what feedback is worth, and <strong>B against C shows what autonomy is worth</strong>.</p>
+<p>A against B would show what feedback is worth. <strong>B against C would show what autonomy is worth,</strong> together with the second search and the names of all tables, which only C has.</p>
 <p><strong>My expectation:</strong> B holds up on single questions, because a fixed order suits small models. C wins on investigations, because the path depends on the results. Either outcome answers the research question.</p>
 <h3>Data</h3>
 <ul>
 <li><strong>Questions:</strong> 498 from the corrected release of BIRD Mini-Dev (Arcwise-Plat). An audit found annotation errors in 52.8% of the first release, and these are the auditors' corrections. The 2026 official release is too hard to be useful here: a 35B model scores 21.2%.</li>
 <li><strong>Database:</strong> I merged all 11 BIRD databases into one 1.1 GB file to test the idea. 496 of 498 reference queries return the same result as on the original. The other 2 (numbers 518 and 701) do not finish within 60 seconds on either, so they are excluded.</li>
 <li><strong>Split by source database:</strong> 160 dev questions from superhero, student_club, financial and california_schools, and 336 test questions from the other seven. Settings are tuned on dev only. Test runs once per final configuration.</li>
-<li><strong>Investigations:</strong> 30 handwritten tasks. Each has a final answer that code can check and a list of facts a good analysis must find.</li>
 </ul>
 <p>BIRD normally gives the model the right database and note for each question. Here the system must find both, so scores are not comparable with the public leaderboard. Only the "perfect context" setting of E1 is.</p>
 <h3>Experiments</h3>
@@ -530,33 +521,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions</td>
 <td>Do embeddings and generated descriptions find more?</td>
 </tr>
-<tr>
-<td>E4</td>
-<td>4B against 9B, plus a SQL specialist model in A and B</td>
-<td>Which model should be the default?</td>
-</tr>
-<tr>
-<td>E5</td>
-<td>Reliability suite</td>
-<td>Does the agent behave well when things go wrong?</td>
-</tr>
-<tr>
-<td>E6</td>
-<td>Investigations: agent against a plan written once and never revised</td>
-<td>Is adapting to results worth it on complex tasks?</td>
-</tr>
-<tr>
-<td>E7</td>
-<td>20 pairs of questions that share a fact, with memory on and off</td>
-<td>Does the second question get easier?</td>
-</tr>
 </tbody>
 </table>
-<p>One larger hosted model can also run E6, to show whether the design or the small model is the limit. The benchmark data is public, so nothing private leaves the laptop.</p>
-<p>E3 is reported under <a href="#search">Finding the right context</a>. The others are part of M6, and E7 of M8.</p>
+<p>E3 is reported under <a href="#search">Finding the right context</a>. <code>evals.run</code> can run E1 and E2, which have no results yet. It asks questions only, so investigations cannot be measured yet.</p>
 <h3>Metrics</h3>
-<p><strong>Primary for questions: execution accuracy.</strong> Compare the result rows with the reference rows using BIRD's rule: same set of rows, ignoring order and duplicates. Every question also counts as <strong>correct, wrong, or no answer</strong>. A confident wrong answer is worse than none.</p>
-<p><strong>Primary for investigations:</strong> share with the correct final answer. Then share of required facts found, and claims removed for lack of support.</p>
+<p><strong>Primary: execution accuracy.</strong> Compare the result rows with the reference rows using BIRD's rule: same set of rows, ignoring order and duplicates. Every question also counts as <strong>correct, wrong, or no answer</strong>. A confident wrong answer is worse than none.</p>
 <table class="stack">
 <thead>
 <tr>
@@ -571,71 +540,26 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Tool use</td>
-<td>Invalid calls, steps per request, runs that hit the step limit</td>
+<td>Invalid calls</td>
 </tr>
 <tr>
 <td>Cost</td>
 <td>Median and p95 time, tokens, model calls per request</td>
 </tr>
-<tr>
-<td>Charts</td>
-<td>Hand review of every E6 chart: right type, right columns, supports the conclusion</td>
-</tr>
 </tbody>
 </table>
-<p><strong>Failure analysis.</strong> Label 50 wrong dev answers by hand: search miss, wrong join, wrong column, wrong value, wrong aggregation, wrong output columns, or faulty reference.</p>
 <h3>What the numbers can and cannot show</h3>
 <ul>
 <li>95% intervals on every accuracy figure. At 45% accuracy on the test set, that is roughly 40% to 50%.</li>
 <li>Systems are compared with McNemar's exact test, because they answer the same questions.</li>
 <li><strong>The test set reliably detects only differences of about 5 to 7 points.</strong> Smaller ones are reported as inconclusive.</li>
-<li>The 30 investigations and 20 memory pairs show only large differences.</li>
 </ul>
-<p>Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model name, prompt version, settings, dataset checksum and git commit. The model file hash and llama.cpp build are added in M6.</p>
+<p>Grading is separate from generation, so a grading fix never requires rerunning the model. Each run records the model name, prompt version, settings, dataset checksum and git commit.</p>
 <p><strong>The evaluation itself is checked.</strong> A stand-in model that returns every reference query scores 100% on dev through all three systems. So the services, the runner and the grader lose no correct answers, and the safety checks raise no false alarm.</p>
 </div></section>
 
 <section class="band" id="reliability"><div class="in">
-<h2>Reliability is tested, not claimed</h2>
-<p>This suite is part of M6 and has not run yet.</p>
-<table class="stack">
-<thead>
-<tr>
-<th>Test</th>
-<th>Method</th>
-<th>Measure</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Consistency</td>
-<td>50 dev questions, 5 runs each at temperature 0.7</td>
-<td>Share correct in all 5 runs</td>
-</tr>
-<tr>
-<td>Rewording</td>
-<td>The same 50 questions, 3 phrasings each</td>
-<td>Share correct in all 3</td>
-</tr>
-<tr>
-<td>Fault recovery</td>
-<td>Stop or delay the Retrieval or SQL service during a run</td>
-<td>Accuracy compared with a clean run</td>
-</tr>
-<tr>
-<td>Unanswerable</td>
-<td>Remove one database from the warehouse and index, then ask its questions</td>
-<td>Share declined</td>
-</tr>
-<tr>
-<td>Over-caution</td>
-<td>Normal questions</td>
-<td>Share declined by mistake</td>
-</tr>
-</tbody>
-</table>
-<p>Removing a database creates unanswerable questions with known answers at no labelling cost. A sample is checked by hand in case another database can answer one.</p>
-<p><strong>When a part fails:</strong></p>
+<h2>Reliability: when a part fails</h2>
 <table class="stack">
 <thead>
 <tr>
@@ -658,7 +582,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Retrieval down later</td>
-<td>Reported to the model. The run continues</td>
+<td>Reported to the model if it was searching. Text values in filters are not checked. The run continues</td>
 </tr>
 <tr>
 <td>SQL service down</td>
@@ -680,7 +604,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <h2>Safety and ethics</h2>
 <ul>
 <li><strong>Wrong answers that look right</strong> are the main danger, because people act on them. The SQL, sources and row counts are always shown, and the agent can decline.</li>
-<li><strong>Links are not causes.</strong> Investigation text must describe what the data shows, not claim why it happens.</li>
+<li><strong>Links are not causes.</strong> The prompt tells the model to say what the data shows, not why it happens.</li>
 <li><strong>Private data.</strong> Results can contain personal details. Here the data is public. A real deployment needs per-user permissions in the database, not in the prompt.</li>
 <li><strong>Traces store questions and results.</strong> They stay on the laptop. A real deployment needs a deletion period.</li>
 <li><strong>Limited powers.</strong> The model cannot change data, reach the internet, or run code.</li>
@@ -756,7 +680,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <tr>
 <td>Embeddings</td>
 <td><strong>bge-small-en-v1.5</strong> with ONNX Runtime, on the processor. Vectors are kept in <code>index.db</code></td>
-<td>67 MB, 15 to 30 ms per question, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database</td>
+<td>67 MB, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database</td>
 </tr>
 <tr>
 <td>Web page and charts</td>
@@ -775,7 +699,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p>The model runs at temperature 0 with thinking off, because long reasoning is slow on this hardware. The specialist in E4 is Arctic-Text2SQL-R1-7B.</p>
+<p>The model runs at temperature 0 with thinking off, because long reasoning is slow on this hardware.</p>
 <h3>What would change in production</h3>
 <table class="stack">
 <thead>
@@ -837,11 +761,11 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
-    tools.py           tool definitions, argument validation, dispatch
-    gate.py            checks on every final query
+    tools.py           tool definitions, argument validation, claim checks
+    gate.py            checks on the final query of a question
     run.py             state of one request
     clients.py         calls to Retrieval, SQL and the model
-    answer.py          text, number check, claims
+    answer.py          text, number check
     charts.py          chart rules and checks
     prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
@@ -853,8 +777,8 @@ services/
     text.py            text rules shared by building and searching
   sql/
     api.py             POST /run
-    checker.py         one SELECT, compiles against the schema
-    warehouse.py       read-only connection, allow-list, limits
+    checker.py         one SELECT, text filters, suggested names
+    warehouse.py       read-only connection, compiling, allow-list, limits
 jobs/
   prepare.py           copy, describe, index: only what has changed
   warehouse.py         merges the source files
@@ -892,74 +816,13 @@ docker compose up        # starts with the sample database
 <li><strong>Preparing data:</strong> only what has changed is done again, and text from people always wins.</li>
 <li><strong>Search:</strong> words and meaning each keep their own places, and foreign keys add the join tables.</li>
 <li><strong>Contracts:</strong> all three services run together with a fake model server.</li>
-<li><strong>Grader:</strong> row order, duplicates, NULLs, column order, timeout. Every reference must score 100% against itself.</li>
+<li><strong>Grader:</strong> row order, duplicates, NULLs, column order, timeout. <code>evals.grade --self-check</code> also checks that every reference matches itself.</li>
 </ul>
 </div></section>
 
-<section class="band" id="milestones"><div class="in">
-<h2>Milestones: build first, then evaluate</h2>
-<table class="stack">
-<thead>
-<tr>
-<th>Milestone</th>
-<th>Deliverable</th>
-<th>Done when</th>
-<th>Status</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>M1</strong> Data</td>
-<td>Build jobs, Retrieval and SQL services, grader</td>
-<td>Search recall is reported on dev, and the grader passes its self-check</td>
-<td>Built</td>
-</tr>
-<tr>
-<td><strong>M2</strong> Baselines</td>
-<td>Systems A and B, web page with charts, quick start</td>
-<td>One command starts everything, and both pass tests with a scripted model</td>
-<td>Built</td>
-</tr>
-<tr>
-<td><strong>M3</strong> Agent</td>
-<td>System C for questions</td>
-<td>Every rule that code enforces has a passing test</td>
-<td>Built</td>
-</tr>
-<tr>
-<td><strong>M4</strong> Investigations</td>
-<td>Plan, chart and finish tools</td>
-<td>An investigation runs end to end with a scripted model</td>
-<td>Built</td>
-</tr>
-<tr>
-<td><strong>M5</strong> Context</td>
-<td>AI descriptions, search by meaning, list of all tables</td>
-<td>The new search is compared with the old one on dev and test</td>
-<td>Built</td>
-</tr>
-<tr>
-<td><strong>M6</strong> Evaluation</td>
-<td>Reliability suite, 30 investigations, E1, E2 and E4 to E6</td>
-<td>Speed and tool use are measured first, then results are reported on dev and test</td>
-<td>Next</td>
-</tr>
-<tr>
-<td><strong>M7</strong> Evidence</td>
-<td>Failure analysis, README with results, recorded demo</td>
-<td>Results are final, and a stranger can run the quick start</td>
-<td></td>
-</tr>
-<tr>
-<td><strong>M8</strong> Memory (optional)</td>
-<td>Saved facts, 20 question pairs</td>
-<td>E7 is reported</td>
-<td></td>
-</tr>
-</tbody>
-</table>
-<p><strong>The cost of this order.</strong> If the model turns out to be too slow or weak at using tools, we learn it after the code is written. The code limits that risk: the model is a configuration setting, and systems A and B need no tool use.</p>
-<h3>Risks</h3>
+<section class="band" id="risks"><div class="in">
+<h2>Risks</h2>
+<p><strong>Built first, evaluated after.</strong> If the model turns out to be too slow or weak at using tools, we learn it after the code is written. The code limits that risk: the model is a configuration setting, and systems A and B answer questions without tool use.</p>
 <table class="stack">
 <thead>
 <tr>
@@ -974,11 +837,11 @@ docker compose up        # starts with the sample database
 </tr>
 <tr>
 <td>The small model uses tools badly, or loses track in long investigations</td>
-<td>M6 tries one investigation before the full runs. Compare 4B, 9B and one hosted model</td>
+<td><code>evals.model_check</code> measures how many tool calls of a model can be used. Another model is a configuration change</td>
 </tr>
 <tr>
 <td>Tool-use scores disagree between sizes</td>
-<td>The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). E4 decides on our own task</td>
+<td>The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). They have not been compared on our own task</td>
 </tr>
 <tr>
 <td>Definitions are easier to find than real company documents, because each was written for one question</td>
@@ -986,15 +849,11 @@ docker compose up        # starts with the sample database
 </tr>
 <tr>
 <td>A generated description is wrong and misleads the model that answers</td>
-<td>Marked as a guess until a person has checked it. E3 compares generated with human descriptions</td>
-</tr>
-<tr>
-<td>Value lookup and memory add little on the benchmark</td>
-<td>With the right note, only 17 of 498 questions need a looked-up value. Hence the separate pairs in E7</td>
+<td>Marked as a guess until a person has checked it, if it explains a column. E3 compares generated with human descriptions</td>
 </tr>
 <tr>
 <td>The model saw BIRD during training</td>
-<td>Cannot be ruled out. The handwritten investigations are new to it</td>
+<td>Cannot be ruled out</td>
 </tr>
 <tr>
 <td>Database reads are slow from a Windows folder inside Docker</td>
@@ -1008,69 +867,7 @@ docker compose up        # starts with the sample database
 </table>
 </div></section>
 
-<section class="band field" id="interview"><div class="in">
-<h2>How it plays in an interview</h2>
-<p><strong>Two-minute demo</strong></p>
-<ol>
-<li>Ask the East Bohemia question. The first query is valid and returns 0. The agent finds the real spelling and returns 13.</li>
-<li>Start the loan investigation. Watch it plan, search again, compare two explanations and draw a chart.</li>
-<li>Ask about sick leave. It declines.</li>
-<li>Show the results table: A, B and C side by side.</li>
-</ol>
-<p><strong>Questions to expect,</strong> with the answers to give once the results exist:</p>
-<table class="stack">
-<thead>
-<tr>
-<th>Question</th>
-<th>Short answer</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Why an agent and not a pipeline?</td>
-<td>I built both and measured them. The pipeline is the baseline, and investigations are where the path cannot be fixed in advance</td>
-</tr>
-<tr>
-<td>Why microservices for a laptop project?</td>
-<td>A single app would do. I split where data ownership or security required it, and stopped at three</td>
-</tr>
-<tr>
-<td>How do you know an answer is right?</td>
-<td>Reference answers for 496 questions, three outcomes instead of one score, and 50 failures read by hand</td>
-</tr>
-<tr>
-<td>What stops it from doing damage?</td>
-<td>One service owns the database, opens it read-only, and refuses anything but a single <code>SELECT</code></td>
-</tr>
-<tr>
-<td>How does the RAG part work?</td>
-<td>Context is added twice: a model describes the database once, and search picks what each question needs. Exact words and meaning are searched separately, because merging them lost tables</td>
-</tr>
-<tr>
-<td>Why no LangChain or vector database?</td>
-<td>The loop is small, and comparing fewer than 1,000 vectors takes under a millisecond. A vector database would be one more thing to run</td>
-</tr>
-<tr>
-<td>Can the generated descriptions be wrong?</td>
-<td>Yes, and some are. They are marked as guesses, people can correct them, and their own text always wins</td>
-</tr>
-<tr>
-<td>Do you use MCP?</td>
-<td>No. I own both ends, so plain HTTP is enough. The three read-only tools could be offered through MCP later, with the same checks, because those live in the SQL service</td>
-</tr>
-<tr>
-<td>Why not several agents?</td>
-<td>Each role adds a slow model call. I would add one only if the failure analysis pointed to it</td>
-</tr>
-<tr>
-<td>What would you change at scale?</td>
-<td>Swap one service at a time: a real warehouse, a GPU model server, and more agent copies</td>
-</tr>
-</tbody>
-</table>
-</div></section>
-
-<section class="band" id="sources"><div class="in">
+<section class="band field" id="sources"><div class="in">
 <h2>Related work and sources</h2>
 <table class="stack">
 <thead>
@@ -1109,8 +906,8 @@ docker compose up        # starts with the sample database
 </tbody>
 </table>
 <p>This is a starting list, not a full literature review.</p>
-<p><strong>Other sources:</strong> <a href="https://huggingface.co/datasets/birdsql/bird_mini_dev">BIRD Mini-Dev 2026</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-4B">Qwen3.5-4B</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-9B">Qwen3.5-9B</a>, <a href="https://huggingface.co/Snowflake/Arctic-Text2SQL-R1-7B">Arctic-Text2SQL-R1-7B</a>, <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp server</a>, and the <a href="https://cs329z.stanford.edu/project.html">CS 329Z project guide</a>, used as a quality bar.</p>
-<p><strong>Measured on this machine:</strong> search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, result shapes, the worked examples, and statistical power.</p>
+<p><strong>Other sources:</strong> <a href="https://huggingface.co/datasets/birdsql/bird_mini_dev">BIRD Mini-Dev 2026</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-4B">Qwen3.5-4B</a>, <a href="https://huggingface.co/Qwen/Qwen3.5-9B">Qwen3.5-9B</a>, <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp server</a>, and the <a href="https://cs329z.stanford.edu/project.html">CS 329Z project guide</a>, used as a quality bar.</p>
+<p><strong>Measured on this machine:</strong> search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, the worked examples, and statistical power.</p>
 <p><strong>Not known yet:</strong> speed on the benchmark, accuracy of any system, and how well either model uses tools on this task.</p>
 </div></section>
 <script>
