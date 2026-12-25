@@ -310,7 +310,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, <code>finish</code> checks the claims.</p>
+<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, <code>run_query</code> adds the warning about missing values to the result, and <code>finish</code> checks the claims.</p>
 <p><strong>Text in the database is untrusted.</strong> A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.</p>
 </div></section>
 
@@ -582,7 +582,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Retrieval down later</td>
-<td>Reported to the model if it was searching. The gate skips its value check. The run continues</td>
+<td>Reported to the model if it was searching. Text values in filters are not checked. The run continues</td>
 </tr>
 <tr>
 <td>SQL service down</td>

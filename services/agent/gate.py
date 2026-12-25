@@ -27,7 +27,7 @@ def check(run: Run, sql: str) -> Verdict:
     if response.error:
         return Verdict(response, rejection=explain(response.error))
     verdict = Verdict(response)
-    if missing := _missing_values(run, response):
+    if missing := missing_values(run, response):
         verdict.warnings["value"] = " ".join(missing)
     if all(cell is None for row in response.rows for cell in row):
         verdict.warnings["empty"] = "The query returned no data."
@@ -38,7 +38,8 @@ def explain(error: SqlError) -> str:
     return f"{error.message} {error.suggestion}" if error.suggestion else error.message
 
 
-def _missing_values(run: Run, response: RunResponse) -> list[str]:
+def missing_values(run: Run, response: RunResponse) -> list[str]:
+    """Text values in the filters of a query that no row has. Usually they are misspelled."""
     problems = []
     for item in response.filters:
         if not item.value or len(item.value) > 200:

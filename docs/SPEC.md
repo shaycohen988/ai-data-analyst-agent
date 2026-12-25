@@ -134,7 +134,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 | Every claim in an investigation names the query behind it | Unsupported conclusions |
 | Every step is recorded | Failures nobody can explain |
 
-**The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, `finish` checks the claims.
+**The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, `run_query` adds the warning about missing values to the result, and `finish` checks the claims.
 
 **Text in the database is untrusted.** A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.
 
@@ -268,7 +268,7 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | The user closes the page | The run ends after the current step, so the next user is not blocked |
 | Invalid tool call | The error goes back to the model and uses one step |
 | Retrieval down at the first search | `failed`: search is unavailable. The model is not asked to guess |
-| Retrieval down later | Reported to the model if it was searching. The gate skips its value check. The run continues |
+| Retrieval down later | Reported to the model if it was searching. Text values in filters are not checked. The run continues |
 | SQL service down | `failed`. An unchecked query is never presented as an answer |
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |

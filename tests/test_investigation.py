@@ -56,6 +56,19 @@ def test_invented_number_in_the_conclusion_is_dropped(lab):
     assert answer.text == "D is the most common."
 
 
+def test_result_of_a_filter_on_a_missing_value_comes_with_a_warning(lab):
+    def in_city(city):
+        return ("run_query", {"sql": f"SELECT count(*) AS n FROM customers WHERE city = '{city}'"})
+
+    done = finish(("Customers live in München.", "q2"), conclusion="They do.")
+    steps, answer = investigate(lab, [in_city("Munich"), in_city("München"), done])
+    assert steps[1].result.startswith("Result q1, 1 row:")
+    assert "No row has customers.city = 'Munich'." in steps[1].result
+    assert "Closest stored values: 'München'" in steps[1].result
+    assert "No row has" not in steps[2].result
+    assert answer.status == "answered"
+
+
 def test_chart_that_does_not_fit_is_explained(lab):
     chart = {"query": "q1", "type": "line", "x": "status", "y": "orders", "title": "Orders"}
     steps, _ = investigate(
