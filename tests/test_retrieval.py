@@ -48,6 +48,23 @@ def test_finds_the_business_definition(index):
     assert found.definitions[0].text == "active customer refers to customers.status = 'A'"
 
 
+def test_definitions_are_found_by_meaning_too(index):
+    active = "active customer refers to customers.status = 'A'"  # Only vectors know "patrons".
+    assert index.search("patrons", by="words").definitions == []
+    assert index.search("patrons", definitions=1).definitions[0].text == active
+
+    def found(by: str, count: int) -> list[str]:
+        question = "patrons with a late delivery, cancelled order or return rate"
+        notes = index.search(question, definitions=count, by=by).definitions
+        return [note.text for note in notes]
+
+    assert active not in found("words", 5)
+    assert found("both", 3)[:2] == found("words", 2)
+    assert found("both", 3)[2] in found("meaning", 3)
+    assert len(set(found("both", 5))) == 5
+    assert index.search("patrons", definitions=0).definitions == []
+
+
 def test_each_way_of_searching_has_its_own_places(choosy):
     question = "patrons with an order"  # Only the vectors know the word "patrons".
 

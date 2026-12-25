@@ -122,12 +122,12 @@ flowchart LR
 | Tables, by words | Full-text search (BM25) over names and descriptions. Finds exact terms |
 | Tables, by meaning | Embeddings from [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5), on the processor. Finds the table that says "average salary" when you ask about wages |
 | Join tables | Foreign keys lead from the tables found to the ones that connect them |
-| Definitions of business terms | Full-text search |
+| Definitions of business terms | By words and by meaning, like the tables |
 | Stored values | Similar spelling, so that "Munich" finds `München` |
 
-The first message holds the best four tables, two from each search, plus the tables linked to them and five definitions. The agent also gets the names of all other tables, and can ask for more. A database with five tables or fewer is shown in full.
+The first message holds the best four tables, two from each search, plus the tables linked to them and five definitions, three by words and two by meaning. The agent also gets the names of all other tables, and can ask for more. A database with five tables or fewer is shown in full.
 
-There is no vector database. Even 75 tables with 800 columns need fewer than 1,000 vectors, and comparing them all takes less than a millisecond.
+There is no vector database. Even 75 tables with 800 columns and 495 definitions need fewer than 1,500 vectors, and comparing them all takes less than a millisecond.
 
 ### Services
 
@@ -168,13 +168,15 @@ Yes. The table shows how often the first search found **everything** a question 
 
 | Questions | First version | With descriptions, by words | With descriptions, by words and meaning |
 | --- | --- | --- | --- |
-| 160 dev questions, used to choose the settings | 137 (85.6%) | 150 (93.8%) | 148 (92.5%) |
-| 67 of them in other words | 32 (47.8%) | 42 (62.7%) | 45 (67.2%) |
+| 160 dev questions, used to choose the settings | 137 (85.6%) | 150 (93.8%) | 147 (91.9%) |
+| 67 of them in other words | 32 (47.8%) | 42 (62.7%) | 49 (73.1%) |
 | **336 test questions, run once at the end** | **308 (91.7%)** | 315 (93.8%) | **317 (94.3%)** |
 
+The test row was measured when definitions were still searched by words only. It was not measured again, because the test questions are used only once.
+
 - **The descriptions make the difference.** Against the first version, the new search wins 11 test questions and loses 2 (p = 0.02).
-- **Embeddings add little on this benchmark.** Its questions often repeat the names of tables and columns. In other words, embeddings win 4 questions and lose 1, which is too few to be sure. They stay because they also find tables when no word matches, as in "Who is Batman?".
-- **Descriptions by the 4B model were as good for search as those by people.** With all human text about the four dev databases hidden, the result was again 148 of 160.
+- **Embeddings add little on this benchmark.** Its questions often repeat the names of tables and columns. On the original dev questions, embeddings win 4 and lose 7 against words alone. In other words, they win 9 and lose 2 (p = 0.07), which is too few to be sure. They stay because they also find tables when no word matches, as in "Who is Batman?".
+- **Descriptions by the 4B model were as good for search as those by people.** With all human text about the four dev databases hidden, the result was 148 of 160, the same as with it. This was also measured with definitions searched by words only.
 
 The local model wrote the questions in other words. Those that it only repeated, or whose meaning it changed, are left out. To repeat the measurement, run `python -m evals.search dev`, with `--reworded` after `python -m evals.reword dev`, or with `test`.
 

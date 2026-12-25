@@ -68,7 +68,7 @@ class FirstVersion:
         names += [link for name in names for link in self.index.links.get(name, [])]
         return SearchResponse(
             tables=self.index.tables({name.lower() for name in names}),
-            definitions=self.index.search(query, definitions=3).definitions,
+            definitions=self.index.search(query, definitions=3, by="words").definitions,
         )
 
 

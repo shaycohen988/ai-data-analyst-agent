@@ -381,7 +381,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Definitions</td>
-<td>495 business notes, such as "issuance after transaction means <code>'POPLATEK PO OBRATU'</code>"</td>
+<td>495 business notes, such as "issuance after transaction means <code>'POPLATEK PO OBRATU'</code>". One vector each</td>
 </tr>
 <tr>
 <td>Values</td>
@@ -394,7 +394,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <ul>
 <li><strong>Words and meaning each fill two of the four places.</strong> Merging both into one ranking lost tables that only one of them finds. "Who is Batman?" shares no word with any table, and only the vectors lead to <code>superhero</code>.</li>
 <li><strong>Foreign keys add the join tables,</strong> which rarely share words or meaning with the question.</li>
-<li><strong>Definitions are found by words only.</strong> Vectors found fewer of the right ones.</li>
+<li><strong>Definitions are found both ways too.</strong> Words take three of the five places and meaning two. On the 67 dev questions in other words, this finds the right definition 59 times, against 53 by words alone. On the 160 original dev questions, it is 152 against 153.</li>
 <li><strong>The names of all tables are always sent</strong> to the agent. They are short, and they stop it from declining when the first search missed something.</li>
 <li><strong>Five tables or fewer are sent in full,</strong> because choosing could only go wrong.</li>
 </ul>
@@ -415,16 +415,16 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <tr>
 <td>160 dev questions</td>
 <td>85.6%</td>
-<td>93.8%</td>
+<td><strong>93.8%</strong></td>
+<td>85.6%</td>
 <td>91.9%</td>
-<td>92.5%</td>
 </tr>
 <tr>
 <td>67 dev questions in other words</td>
 <td>47.8%</td>
 <td>62.7%</td>
-<td>65.7%</td>
-<td><strong>67.2%</strong></td>
+<td><strong>73.1%</strong></td>
+<td><strong>73.1%</strong></td>
 </tr>
 <tr>
 <td>336 test questions, run once</td>
@@ -435,10 +435,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
+<p>The test row was measured when definitions were still searched by words only. It was not measured again, because the test questions are used only once.</p>
 <ul>
-<li><strong>The descriptions make the difference.</strong> Both searches together beat the first version on test by 11 questions to 2 (p = 0.02), and on reworded questions by 13 to 0.</li>
-<li><strong>Embeddings are a small gain that this data cannot prove.</strong> On reworded questions they win 4 and lose 1 against words alone. I had decided beforehand to keep them unless they found over 2 points less there. They also need less text: about 13,800 characters on test, against 17,200 for words alone.</li>
-<li><strong>Generated descriptions were as good for search as human ones.</strong> With all human text about the four dev databases hidden, both searches together again found 148 of 160. Words alone fell from 150 to 142.</li>
+<li><strong>The descriptions make the difference.</strong> Both searches together beat the first version on test by 11 questions to 2 (p = 0.02), and on reworded questions by 17 to 0.</li>
+<li><strong>Embeddings are a small gain that this data cannot prove.</strong> On reworded questions they win 9 and lose 2 against words alone (p = 0.07). On the original dev questions they win 4 and lose 7 (p = 0.55). I had decided beforehand to keep them unless they found over 2 points less on the reworded questions. They also need less text: about 13,800 characters on test, against 17,200 for words alone.</li>
+<li><strong>Generated descriptions were as good for search as human ones.</strong> With all human text about the four dev databases hidden, both searches together found 148 of 160, the same as with it. Words alone fell from 150 to 142. This was also measured with definitions searched by words only.</li>
 <li><strong>Limits.</strong> The local model reworded the questions. 78 of 160 stayed too similar and 15 changed their meaning, so both groups were left out. These figures are about search, not about correct answers.</li>
 </ul>
 </div></section>
@@ -680,7 +681,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <tr>
 <td>Embeddings</td>
 <td><strong>bge-small-en-v1.5</strong> with ONNX Runtime, on the processor. Vectors are kept in <code>index.db</code></td>
-<td>67 MB, and the graphics chip stays free. Fewer than 1,000 vectors need no vector database</td>
+<td>67 MB, and the graphics chip stays free. Fewer than 1,500 vectors need no vector database</td>
 </tr>
 <tr>
 <td>Web page and charts</td>
