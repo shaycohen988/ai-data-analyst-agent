@@ -129,7 +129,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 | At most 8 steps for a question, 20 for an investigation | Endless loops |
 | The first repeated call gets a warning, the second ends the run | Getting stuck |
 | Tool arguments are validated | Malformed calls crashing the run |
-| Old results are shortened before the prompt outgrows the context window | Long runs failing at the model server |
+| Results are shortened before the prompt outgrows the context window | Long runs failing at the model server |
 | Read-only database with an allow-list | Changed or leaked data |
 | 10 seconds and 100 rows per query. A single long built-in function can exceed the time | Runaway queries |
 | Every claim in an investigation names the query behind it | Unsupported conclusions |
@@ -148,7 +148,9 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 - **The size is the last count of the model server plus an estimate** for what was added or shortened since. The estimate is one token per 2 characters, or more in other alphabets, which is meant to be too high rather than too low. If the prompt still seems too long after everything was shortened, it is sent anyway, because only the server knows for sure.
 - **Only the conversation with the model changes.** Claims, charts, the answer and the page use the full results. The trace has one `shortened` event each time, with the results concerned and the size before and after.
 
-Only the agent does this. The single call and the fixed pipeline send their prompts as they are.
+**The report of the pipeline shares the room.** In an investigation, the fixed pipeline sends all its results in one message, so there are no old steps to shorten. If they do not fit, every result gets an equal share of the room and keeps the rows that fit, and what small results leave over goes to the larger ones. None is left out: each keeps at least its name, its columns and the number of rows. The limit, the estimate and the `shortened` event are the same as for the agent.
+
+No other prompt is shortened.
 
 ## Answers and charts
 
@@ -286,7 +288,7 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | SQL service down | `failed`. An unchecked query is never presented as an answer |
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |
-| Prompt too long for the model | The agent shortens old results first. If the server still refuses the prompt, `failed` |
+| Prompt too long for the model | The agent and the report of the pipeline show less of the results first. If the server still refuses the prompt, `failed` |
 
 **`GET /metrics` on the agent service shows how requests end and what they cost,** in the Prometheus text format.
 
@@ -359,7 +361,7 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
-    conversation.py    what the agent's model is sent: context window, repeated calls
+    conversation.py    what the agent and the report are sent: context window, loops
     tools.py           tool definitions, argument validation, claim checks
     gate.py            checks on the final query of a question
     run.py             state of one request
@@ -417,7 +419,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 **Tests** run without a model:
 
 - **SQL service:** writes, `ATTACH`, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and `EXPLAIN DELETE` compiles.
-- **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation that outgrows the context window.
+- **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation or report that outgrows the context window.
 - **Charts:** each result shape gets the right chart.
 - **Preparing data:** only what has changed is done again, and text from people always wins.
 - **Search:** words and meaning each keep their own places, and foreign keys add the join tables.

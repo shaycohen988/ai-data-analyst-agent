@@ -1,6 +1,7 @@
 """Every text the model reads. `VERSION` changes whenever any of them does."""
 
 import hashlib
+from collections.abc import Iterable
 from pathlib import Path
 
 from contracts.agent import QueryResult
@@ -109,6 +110,11 @@ def knowledge(found: SearchResponse, shortened: bool = False) -> str:
         notes = "\n".join(f"- {definition.text}" for definition in found.definitions)
         parts.append(f"Business definitions that may apply:\n{notes}")
     return "\n\n".join(parts) or "No table or definition matches the question."
+
+
+def report(text: str, results: Iterable[str]) -> str:
+    """All results of the pipeline in one message, for its conclusion."""
+    return "\n\n".join([f"Question: {text}", *results])
 
 
 def describe(text: str, result: QueryResult) -> list[dict]:

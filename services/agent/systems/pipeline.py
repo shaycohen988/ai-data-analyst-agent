@@ -11,6 +11,8 @@ from pydantic import BaseModel, Field
 
 from contracts.agent import QueryResult, Step
 from services.agent import gate, prompts, tools
+from services.agent.clients import Reply
+from services.agent.conversation import Report
 from services.agent.run import Run, Solution
 from services.agent.systems.common import answer_with, extract_sql, first_search
 
@@ -88,7 +90,8 @@ def _investigate(run: Run) -> Solution:
         "write_queries", "Give all the queries that the analysis needs.", WriteQueries
     )
     messages = prompts.messages(prompts.PLANNER, question)
-    plan = _ask(run, messages, write_queries, WriteQueries)
+    reply = run.ask_model(messages, [write_queries])
+    plan = _arguments(run, reply, "write_queries", WriteQueries)
     if isinstance(plan, str):
         yield run.step("write_queries", plan, by="model", started=started, ok=False)
         return run.failed("query_rejected")
@@ -101,26 +104,24 @@ def _investigate(run: Run) -> Solution:
     if not run.queries:
         return run.failed("query_rejected")
 
-    results = "\n\n".join(prompts.show_result(result) for result in run.queries.values())
-    messages = prompts.messages(prompts.REPORTER, f"Question: {run.request.question}\n\n{results}")
+    report = Report(run, tools.schemas(["finish"]))
     for _ in range(2):  # Unsupported claims go back to the model once, as they do for the agent.
         started = time.perf_counter()
-        report = _ask(run, messages, tools.schemas(["finish"])[0], tools.Finish)
-        if isinstance(report, str):
-            outcome = tools.Outcome(report, ok=False)
+        conclusion = _arguments(run, report.ask(), "finish", tools.Finish)
+        if isinstance(conclusion, str):
+            outcome = tools.Outcome(conclusion, ok=False)
         else:
-            outcome = tools.finish(run, report)
+            outcome = tools.finish(run, conclusion)
         yield run.step("finish", outcome.text, by="model", started=started, ok=outcome.ok)
         if outcome.answer:
             return outcome.answer
-        messages.append({"role": "user", "content": outcome.text})
+        report.add([{"role": "user", "content": outcome.text}])
     return run.failed("no_supported_claims")
 
 
-def _ask[T: BaseModel](run: Run, messages: list[dict], tool: dict, model: type[T]) -> T | str:
-    """Asks for one specific tool call. Returns the arguments, or what is wrong with them."""
-    call = run.ask_model(messages, [tool]).call
-    name = tool["function"]["name"]
+def _arguments[T: BaseModel](run: Run, reply: Reply, name: str, model: type[T]) -> T | str:
+    """The arguments of the one tool that was asked for, or what is wrong with the reply."""
+    call = reply.call
     if call is None or call.name != name:
         problem = f"Reply with a call to {name}."
     else:

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from services.agent import prompts, tools
 from services.agent.clients import ToolCall
-from services.agent.conversation import Conversation
+from services.agent.conversation import Steps
 from services.agent.run import Run, Solution
 from services.agent.systems.common import first_search
 
@@ -20,7 +20,7 @@ def solve(run: Run) -> Solution:
     system = prompts.AGENT if mode == "question" else prompts.INVESTIGATOR
     first = prompts.question(run.request.question, found, can_search=True)
     allowed = tools.names(mode)
-    conversation = Conversation(run, system, first, tools.schemas(allowed))
+    conversation = Steps(run, system, first, tools.schemas(allowed))
     warned_about_repeating = False
 
     for steps_left in range(MAX_STEPS[mode] - 1, -1, -1):

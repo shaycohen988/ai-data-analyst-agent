@@ -1,10 +1,12 @@
-"""What the agent's model is sent, kept within its context window by shortening old results.
+"""What the model is sent, kept within its context window by showing less of the results.
 
-Only this conversation changes. Claims, charts and the answer still use the full results.
+The agent shortens the results of old steps. The report of the pipeline holds all results in one
+message, so there they share the room. Only these conversations change: claims, charts and the
+answer still use the full results.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from contracts.agent import QueryResult
@@ -26,33 +28,44 @@ class Part:
     """Messages that were added together: the opening, or one step."""
 
     messages: list[dict]
-    tokens: float  # An estimate until the model server has counted it.
+    tools: list[dict] = field(default_factory=list)  # Part of the prompt too. Only the opening.
+    tokens: float = field(init=False)  # An estimate until the model server has counted it.
     counted: bool = False
     call: Call | None = None
     shows: Shown | None = None
     text: str = ""  # How the last message starts, which is where it shows that.
     outdated: bool = False  # The model no longer sees the result, so it may ask once more.
 
+    def __post_init__(self) -> None:
+        self.tokens = self.estimate()
+
+    def estimate(self) -> int:
+        return estimate([*self.messages, *self.tools])
+
+    def rewrite(self, content: str, density: float = 1) -> None:
+        """Replaces the last message by a shorter one."""
+        self.messages[-1]["content"] = content
+        self.tokens = min(self.tokens, self.estimate() * density)
+        self.counted = False
+
     def shorten(self, rows: int = prompts.KEPT_ROWS) -> bool:
         """Keeps this many rows of a query, or the names of the tables. False if nothing is won."""
         text = _show(self.shows, rows)
         if len(text) >= len(self.text):
             return False
-        last = self.messages[-1]
-        last["content"] = text + last["content"].removeprefix(self.text)
+        self.rewrite(text + self.messages[-1]["content"].removeprefix(self.text))
         self.text = text
-        self.tokens = min(self.tokens, estimate(self.messages))
-        self.counted = False
         self.outdated = True
         return True
 
 
 class Conversation:
+    """Knows how large the prompt is. The kinds of conversation below know what can be shortened."""
+
     def __init__(self, run: Run, system: str, first: str, tools: list[dict]):
         self.run = run
         self.tools = tools
-        opening = prompts.messages(system, first)
-        self.parts = [Part(opening, estimate([opening, tools]))]
+        self.parts = [Part(prompts.messages(system, first), tools)]
 
     @property
     def messages(self) -> list[dict]:
@@ -67,12 +80,7 @@ class Conversation:
     ) -> None:
         """Adds one step. Without a `call`, making the same call again is not a loop."""
         text = _show(shows) if shows else ""
-        self.parts.append(Part(messages, estimate(messages), call=call, shows=shows, text=text))
-
-    def repeats(self, call: Call) -> bool:
-        """Whether this is a loop. A call may be made once more after its result was shortened."""
-        earlier = [part for part in self.parts if part.call == call]
-        return len(earlier) > 1 or any(not part.outdated for part in earlier)
+        self.parts.append(Part(messages, call=call, shows=shows, text=text))
 
     def ask(self) -> Reply:
         self._fit()
@@ -81,12 +89,50 @@ class Conversation:
         return reply
 
     def _fit(self) -> None:
-        """Shortens old results if needed. The opening and the last step stay whole."""
         model = self.run.clients.model
         limit, before = model.prompt_limit, self.tokens
         if before <= limit:
             return
-        target = min(TARGET * model.context_tokens, limit)
+        queries, tables = self._shorten(limit)
+        # A prompt that is still too long is sent anyway. Only the server knows its exact size.
+        if queries or tables:
+            self.run.trace.write(
+                "shortened",
+                queries=queries,
+                tables=tables,
+                tokens_before=round(before),
+                tokens_after=round(self.tokens),
+            )
+
+    def _shorten(self, limit: int) -> tuple[list[str], list[str]]:
+        """Returns the queries and the tables of which the model sees less now."""
+        raise NotImplementedError
+
+    def _count(self, exact: int) -> None:
+        """Corrects the estimates, so that all parts together have the size the server reported.
+
+        Knowing the size of each part tells how much room is won when it is shortened.
+        """
+        estimated = [part for part in self.parts if not part.counted]
+        if not exact or not estimated:
+            return
+        rest = max(exact - sum(part.tokens for part in self.parts if part.counted), 0)
+        scale = rest / sum(part.tokens for part in estimated)
+        for part in estimated:
+            part.tokens *= scale
+            part.counted = True
+
+
+class Steps(Conversation):
+    """The agent's conversation. The opening and the last step stay whole."""
+
+    def repeats(self, call: Call) -> bool:
+        """Whether this is a loop. A call may be made once more after its result was shortened."""
+        earlier = [part for part in self.parts if part.call == call]
+        return len(earlier) > 1 or any(not part.outdated for part in earlier)
+
+    def _shorten(self, limit: int) -> tuple[list[str], list[str]]:
+        target = min(TARGET * self.run.clients.model.context_tokens, limit)
         queries = self._shorten_old(QueryResult, target)
         # A small model may invent column names when a schema disappears, so schemas go only if the
         # prompt still does not fit.
@@ -97,16 +143,7 @@ class Conversation:
             self._hide(tables)
         if self.tokens > limit and self._cut_newest(limit, limit - target):
             queries.append(self.parts[-1])
-
-        # A prompt that is still too long is sent anyway. Only the server knows its exact size.
-        if queries or tables:
-            self.run.trace.write(
-                "shortened",
-                queries=[part.shows.id for part in queries],
-                tables=tables,
-                tokens_before=round(before),
-                tokens_after=round(self.tokens),
-            )
+        return [part.shows.id for part in queries], tables
 
     def _shorten_old(self, kind: type[Shown], target: float) -> list[Part]:
         """Starts with the oldest, and stops at the target. Returns what is shorter now."""
@@ -141,19 +178,60 @@ class Conversation:
             newest.shorten(rows)
         return newest.outdated
 
-    def _count(self, exact: int) -> None:
-        """Corrects the estimates, so that all parts together have the size the server reported.
 
-        Knowing the size of each part tells how much room is won when it is shortened.
-        """
-        estimated = [part for part in self.parts if not part.counted]
-        if not exact or not estimated:
-            return
-        rest = max(exact - sum(part.tokens for part in self.parts if part.counted), 0)
-        scale = rest / sum(part.tokens for part in estimated)
-        for part in estimated:
-            part.tokens *= scale
-            part.counted = True
+class Report(Conversation):
+    """All results of the pipeline in one message. Without old steps, they share the room."""
+
+    def __init__(self, run: Run, tools: list[dict]):
+        self.texts = {id_: prompts.show_result(result) for id_, result in run.queries.items()}
+        first = prompts.report(run.request.question, self.texts.values())
+        super().__init__(run, prompts.REPORTER, first, tools)
+
+    def _shorten(self, limit: int) -> tuple[list[str], list[str]]:
+        opening, question = self.parts[0], self.run.request.question
+        # More than 1 if the server has counted this message, and it was larger than estimated.
+        density = max(opening.tokens / opening.estimate(), 1)
+        others = self.tokens - opening.tokens
+        empty = prompts.messages(prompts.REPORTER, prompts.report(question, []))
+        room = limit / density - others - estimate([*empty, *self.tools])
+        texts = share(self.run.queries, room)
+        opening.rewrite(prompts.report(question, texts.values()), density)
+        changed = [id_ for id_, text in texts.items() if text != self.texts[id_]]
+        self.texts = texts
+        return changed, []
+
+
+def share(results: dict[str, QueryResult], room: float) -> dict[str, str]:
+    """Gives every result an equal share of the room, and shows the rows that fit.
+
+    The result that takes the least gets the next row. So all grow evenly, and what small results
+    leave over goes to the larger ones. None is left out, even if no row fits.
+    """
+    longer = {id_: _ways_to_show(result) for id_, result in results.items()}
+    shown = {id_: texts.pop(0) for id_, texts in longer.items()}
+    room -= sum(map(_size, shown.values()))
+    while growing := [id_ for id_, texts in longer.items() if texts]:
+        smallest = min(growing, key=lambda id_: _size(shown[id_]))
+        text = longer[smallest].pop(0)
+        extra = _size(text) - _size(shown[smallest])
+        if extra <= room:
+            shown[smallest] = text
+            room -= extra
+        else:
+            longer[smallest] = []  # Its next row does not fit, so it stays as it is.
+    return shown
+
+
+def _ways_to_show(result: QueryResult) -> list[str]:
+    """Without rows, with one more each time, and in full. Leaves out what saves nothing."""
+    full = prompts.show_result(result)
+    rows = range(min(len(result.rows), prompts.MAX_ROWS))
+    fewer = [prompts.show_result(result, shortened_to=kept) for kept in rows]
+    return [*(text for text in fewer if len(text) < len(full)), full]
+
+
+def _size(text: str) -> int:
+    return estimate(text + "\n\n")
 
 
 def estimate(content: Any) -> int:

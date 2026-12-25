@@ -293,7 +293,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <td>Malformed calls crashing the run</td>
 </tr>
 <tr>
-<td>Old results are shortened before the prompt outgrows the context window</td>
+<td>Results are shortened before the prompt outgrows the context window</td>
 <td>Long runs failing at the model server</td>
 </tr>
 <tr>
@@ -325,7 +325,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 <li><strong>The size is the last count of the model server plus an estimate</strong> for what was added or shortened since. The estimate is one token per 2 characters, or more in other alphabets, which is meant to be too high rather than too low. If the prompt still seems too long after everything was shortened, it is sent anyway, because only the server knows for sure.</li>
 <li><strong>Only the conversation with the model changes.</strong> Claims, charts, the answer and the page use the full results. The trace has one <code>shortened</code> event each time, with the results concerned and the size before and after.</li>
 </ul>
-<p>Only the agent does this. The single call and the fixed pipeline send their prompts as they are.</p>
+<p><strong>The report of the pipeline shares the room.</strong> In an investigation, the fixed pipeline sends all its results in one message, so there are no old steps to shorten. If they do not fit, every result gets an equal share of the room and keeps the rows that fit, and what small results leave over goes to the larger ones. None is left out: each keeps at least its name, its columns and the number of rows. The limit, the estimate and the <code>shortened</code> event are the same as for the agent.</p>
+<p>No other prompt is shortened.</p>
 </div></section>
 
 <section class="band field" id="answers"><div class="in">
@@ -613,7 +614,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Prompt too long for the model</td>
-<td>The agent shortens old results first. If the server still refuses the prompt, <code>failed</code></td>
+<td>The agent and the report of the pipeline show less of the results first. If the server still refuses the prompt, <code>failed</code></td>
 </tr>
 </tbody>
 </table>
@@ -819,7 +820,7 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
-    conversation.py    what the agent's model is sent: context window, repeated calls
+    conversation.py    what the agent and the report are sent: context window, loops
     tools.py           tool definitions, argument validation, claim checks
     gate.py            checks on the final query of a question
     run.py             state of one request
@@ -871,7 +872,7 @@ docker compose up        # starts with the sample database
 <p><strong>Tests</strong> run without a model:</p>
 <ul>
 <li><strong>SQL service:</strong> writes, <code>ATTACH</code>, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and <code>EXPLAIN DELETE</code> compiles.</li>
-<li><strong>Agent rules</strong>, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation that outgrows the context window.</li>
+<li><strong>Agent rules</strong>, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation or report that outgrows the context window.</li>
 <li><strong>Charts:</strong> each result shape gets the right chart.</li>
 <li><strong>Preparing data:</strong> only what has changed is done again, and text from people always wins.</li>
 <li><strong>Search:</strong> words and meaning each keep their own places, and foreign keys add the join tables.</li>

@@ -1,4 +1,4 @@
-"""The agent's conversation stays within the context window of the model."""
+"""What the model is sent stays within its context window."""
 
 import json
 
@@ -38,6 +38,19 @@ def crowded(tokens):
 def finish(text, query):
     claims = [{"text": text, "query": query}]
     return ("finish", {"answer": "Done", "conclusion": "The orders were read.", "claims": claims})
+
+
+def planned(*queries):
+    """The pipeline writes all its queries at once."""
+    listed = [{"purpose": f"Part {n}", "sql": sql["sql"]} for n, (_, sql) in enumerate(queries)]
+    return ("write_queries", {"queries": listed})
+
+
+def reported(request):
+    """The results in the prompt for the conclusion of the pipeline."""
+    question, *shown = request["messages"][1]["content"].split("\n\n")
+    assert question == "Question: What happens to most orders?"
+    return shown
 
 
 def investigate(lab, replies, **options):
@@ -247,3 +260,122 @@ def test_a_call_is_not_allowed_a_third_time_even_if_shortened_again(lab):
     assert steps[9].ok
     assert "(shortened" in results(lab.requests[-1])[8]
     assert "already made this exact call" in steps[17].result
+
+
+def test_a_pipeline_report_on_eight_wide_results_fits(lab):
+    lab.count_prompt = tokenizer(2.1)
+    replies = [planned(*(wide(n) for n in range(8))), finish("The orders were read.", "q8")]
+    _, answer = investigate(lab, replies, system="pipeline")
+    assert answer.status == "answered"
+    assert lab.count_prompt(lab.requests[-1]) <= ROOM
+    shown = [text.splitlines() for text in reported(lab.requests[-1])]
+    assert [lines[0] for lines in shown] == [f"Result q{n}, 20 rows:" for n in range(1, 9)]
+    assert all(lines[1].startswith("c0 | c1 | c2") for lines in shown)
+    # An eighth of the room is about 2,700 tokens, and one row takes about 550. What is left after
+    # 4 rows each is enough for a fifth row in some of them.
+    notes = {lines[-1] for lines in shown}
+    assert notes == {f"(shortened to save space, rows still shown: {rows})" for rows in (4, 5)}
+
+
+def test_small_results_stay_whole_and_leave_their_room_to_larger_ones(lab):
+    lab.count_prompt = tokenizer(2.1)
+    small = ("run_query", {"sql": "SELECT order_id, status FROM orders LIMIT 20"})
+    queries = [wide(0), small, wide(1), small, small, wide(2), small]
+    replies = [planned(*queries), finish("The orders were read.", "q1")]
+    investigate(lab, replies, system="pipeline")
+    kept = [len(text.splitlines()) - 2 for text in reported(lab.requests[-1])]
+    # A seventh of the room holds 5 wide rows. A third of what the small ones leave holds 12, and
+    # then some room is left for two more rows. The last line is the note.
+    assert [kept[n] for n in (1, 3, 4, 6)] == [20] * 4
+    assert [kept[n] - 1 for n in (0, 2, 5)] == [13, 13, 12]
+    (event,) = shortened(lab)
+    assert (event["queries"], event["tables"]) == (["q1", "q3", "q6"], [])
+    assert event["tokens_before"] > ROOM >= event["tokens_after"]
+
+
+def test_a_report_that_fits_is_sent_as_it_is(lab):
+    lab.count_prompt = tokenizer(2.1)
+    count, two = (
+        ("run_query", {"sql": f"SELECT {sql} FROM orders"})
+        for sql in ("count(*) AS n", "min(order_id) AS first, max(order_id) AS last")
+    )
+    bad = finish("There are 9,999 orders.", "q1")
+    investigate(lab, [planned(count, two), bad, bad], system="pipeline")
+    _, first, second = (request["messages"][1:] for request in lab.requests)
+    text = "Question: What happens to most orders?\n\n"
+    text += "Result q1, 1 row:\nn\n2000\n\nResult q2, 1 row:\nfirst | last\n1 | 2000"
+    assert first == [{"role": "user", "content": text}]
+    assert second[0] == first[0]
+    assert "9,999 not found in q1" in second[1]["content"]
+    assert not shortened(lab)
+
+
+def test_a_report_still_fits_after_its_claims_were_sent_back(lab):
+    lab.count_prompt = tokenizer(2.1)
+    bad = finish(f"There are 9,999 orders. {'Really. ' * 1_300}", "q1")
+    good = finish("The first order is 1.", "q1")
+    _, answer = investigate(
+        lab, [planned(*(wide(n) for n in range(8))), bad, good], system="pipeline"
+    )
+    assert answer.status == "answered"
+    assert max(map(lab.count_prompt, lab.requests)) <= ROOM
+    assert len(reported(lab.requests[-1])) == 8
+    assert "9,999 not found in q1" in lab.requests[-1]["messages"][-1]["content"]
+
+
+def test_a_report_leaves_no_result_out_even_if_no_row_fits(lab):
+    """The names of the columns alone can take more than an equal share."""
+    lab.count_prompt = tokenizer(2.1)
+    cells = (f"printf('%090d', 1) AS a_column_with_a_rather_long_name_{n}" for n in range(200))
+    names = ", ".join(cells)
+    many = [("run_query", {"sql": f"SELECT {names} FROM orders LIMIT {n}"}) for n in (20, 19, 18)]
+    queries = [*many, *(wide(n) for n in range(5))]
+    replies = [planned(*queries), finish("The orders were read.", "q8")]
+    _, answer = investigate(lab, replies, system="pipeline")
+    assert answer.status == "answered"
+    assert lab.count_prompt(lab.requests[-1]) <= ROOM
+    shown = [text.splitlines() for text in reported(lab.requests[-1])]
+    rows = [20, 19, 18, 20, 20, 20, 20, 20]
+    assert [lines[0] for lines in shown] == [
+        f"Result q{n}, {count} rows:" for n, count in enumerate(rows, start=1)
+    ]
+    for _, columns, note in shown[:3]:
+        assert columns.endswith("_199")
+        assert note == "(shortened to save space, rows still shown: 0)"
+
+
+def test_a_report_claim_may_use_a_row_that_was_not_shown(lab):
+    lab.count_prompt = tokenizer(2.1)
+    ids = ", ".join(f"printf('%090d', order_id) AS c{n}" for n in range(12))
+    sql = f"SELECT 7000 + order_id AS n, {ids} FROM orders ORDER BY order_id LIMIT 20"
+    queries = [("run_query", {"sql": sql}), *(wide(n) for n in range(1, 8))]
+    replies = [planned(*queries), finish("One order has 7,015.", "q1")]
+    _, answer = investigate(lab, replies, system="pipeline")
+    assert "7015" not in reported(lab.requests[-1])[0]
+    assert [claim.text for claim in answer.claims] == ["One order has 7,015."]
+    assert len(answer.queries[0].rows) == 20
+
+
+def test_a_report_does_not_drop_rows_that_would_still_fit(lab):
+    """One row each, and together just too long. Only one of them has to go."""
+    lab.count_prompt = lambda body: None
+    replies = [planned(*(wide(n, 57, rows=1) for n in range(8))), finish("They were read.", "q1")]
+    _, answer = investigate(lab, replies, system="pipeline")
+    assert answer.status == "answered"
+    (event,) = shortened(lab)
+    assert len(event["queries"]) == 1
+    assert event["tokens_after"] <= ROOM
+    assert sum("(shortened" in text for text in reported(lab.requests[-1])) == 1
+
+
+def test_a_report_sent_again_uses_what_the_server_counted(lab):
+    """This text needs more tokens than estimated, which shows only after the first request."""
+    lab.count_prompt = tokenizer(1.5)
+    bad = finish(f"There are 9,999 orders. {'Really. ' * 300}", "q1")
+    good = finish("The first order is 1.", "q1")
+    replies = [planned(*(wide(n) for n in range(8))), bad, good]
+    _, answer = investigate(lab, replies, system="pipeline")
+    assert answer.status == "answered"
+    _, first, second = map(lab.count_prompt, lab.requests)
+    assert first > ROOM >= second
+    assert len(shortened(lab)) == 2

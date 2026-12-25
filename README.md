@@ -150,7 +150,7 @@ With the agent system, one question goes like this:
 4. The final query passes one more check. Does each text value in its filters exist? Did any row come back? If not, the model is asked once to look again.
 5. The page shows every step as it happens, then the answer, chart, SQL and rows.
 
-**Long conversations are shortened.** When the agent's next prompt would no longer fit the model's context window (`MODEL_CONTEXT_TOKENS`, 24,576 by default), old query results keep only their columns, their first 3 rows and the number of rows. If the prompt still does not fit, the schemas that the agent looked up keep only the names of the tables. A newest result that is too big by itself keeps the rows that fit. The model can ask once more for what was shortened. The answer, its charts and the check of its claims always use the full results.
+**Long conversations are shortened.** When the agent's next prompt would no longer fit the model's context window (`MODEL_CONTEXT_TOKENS`, 24,576 by default), old query results keep only their columns, their first 3 rows and the number of rows. If the prompt still does not fit, the schemas that the agent looked up keep only the names of the tables. A newest result that is too big by itself keeps the rows that fit. The model can ask once more for what was shortened. In an investigation by the fixed pipeline, which sends all results at once, they share the room equally instead. The answer, its charts and the check of its claims always use the full results.
 
 ### What makes it safe
 
