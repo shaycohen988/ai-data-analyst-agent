@@ -135,7 +135,7 @@ There is no vector database. Even 75 tables with 800 columns and 495 definitions
 flowchart TD
     page[Web page] -->|POST /ask| agent
     evals[Evaluation] -->|POST /ask| agent
-    agent[Agent service<br/>loop, rules, answers, charts, traces] -->|chat| model[Model server]
+    agent[Agent service<br/>loop, rules, answers, charts, traces, metrics] -->|chat| model[Model server]
     agent -->|search| retrieval[Retrieval service]
     agent -->|SQL| sql[SQL service]
     retrieval --> index[(index.db)]
@@ -233,6 +233,8 @@ uv run ruff check .
 | `sample/` | The invented shop |
 | `tests/` | All tests, with a scripted model |
 | `docs/` | The design document |
+
+**Metrics.** http://localhost:8300/metrics shows how requests ended since the app started, in the Prometheus text format: answered, declined, failed with the reason, or cancelled because the user left. Each count is split by system and by kind of request. It holds no questions and no results. The counts start at zero when the app restarts, and nothing collects them. The traces are the lasting record.
 
 **Traces.** Every step of every request is one JSON line: `docker compose exec agent sh -c 'cat /traces/*.jsonl'`.
 

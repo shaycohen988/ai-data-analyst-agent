@@ -68,7 +68,7 @@ The model's steps are scripted by hand to show the design. Search results and qu
                       │ POST /ask                      │
  ┌─ Docker Compose ───▼────────────────────────────────▼─┐
  │   ┌── Agent service ───────────────────────────────┐  │  chat   ┌─ Model ─────┐
- │   │ agent loop, rules, answers, charts, traces     │──┼────────►│ llama.cpp   │
+ │   │ loop, rules, answers, charts, traces, metrics  │──┼────────►│ llama.cpp   │
  │   └───────┬──────────────────────────┬─────────────┘  │         │ Qwen3.5     │
  │           ▼ search                   ▼ SQL            │         │ on Windows  │
  │   ┌── Retrieval ──────────┐  ┌── SQL ──────────────┐  │         └─────────────┘
@@ -86,12 +86,12 @@ The model's steps are scripted by hand to show the design. Search results and qu
 
 | Service | API | Owns | Why it is separate |
 | --- | --- | --- | --- |
-| Agent | `POST /ask`, web page | Traces | Changes most often. Keeps nothing between requests, so more copies can run |
+| Agent | `POST /ask`, `GET /metrics`, web page | Traces | Changes most often. Keeps nothing between requests except the counters for `/metrics`, so more copies can run |
 | Retrieval | `/search`, `/values` | `index.db` | Holds everything the agent knows, and is the only one that needs the embedding model |
 | SQL | `/run` | `warehouse.db` | Security. It is the only service that can open the database, so its checks cannot be bypassed |
 | Model | OpenAI-compatible chat API | Model file | Needs the graphics chip. Existing software: llama.cpp |
 
-- **Split by data and security, not by function.** Answers, charts and traces stay in the agent service, because they own nothing separate.
+- **Split by data and security, not by function.** Answers, charts, traces and metrics stay in the agent service, because they own nothing separate.
 - **The hard checks live with the database.** The SQL service refuses anything that is not a single, compiling, read-only `SELECT`, whoever asks.
 - **Direct calls, private network.** Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.
 - **A job, not a service, prepares the data.** It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote.
@@ -275,6 +275,10 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |
 
+**`GET /metrics` on the agent service shows how requests end,** in the Prometheus text format. `agent_requests_total` counts them by system, mode and outcome, and by the reason if they failed. A user who leaves counts as `cancelled`. Otherwise the slow runs that people give up on would disappear from the numbers. A request that is refused as invalid is not counted.
+
+The page holds no questions and no results. Its counts live in memory and start at zero when the service restarts, so the traces stay the durable record. No Prometheus server runs here, and the retrieval and SQL services have no metrics.
+
 ## Safety and ethics
 
 - **Wrong answers that look right** are the main danger, because people act on them. The SQL, sources and row counts are always shown, and the agent can decline.
@@ -301,6 +305,7 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | Embeddings | **bge-small-en-v1.5** with ONNX Runtime, on the processor. Vectors are kept in `index.db` | 67 MB, and the graphics chip stays free. Fewer than 1,500 vectors need no vector database |
 | Web page and charts | One static page, server-sent events, **Vega-Lite** | Shows each step live. Charts are described as data, not code |
 | Traces | **JSON Lines**, one trace id across all services | One request can be followed end to end |
+| Metrics | **prometheus-client**, one page in the Prometheus text format | A known format, and nothing else has to run |
 | Quality | **pytest, ruff, GitHub Actions** | Tests need no model, so CI stays simple |
 
 The model runs at temperature 0 with thinking off, because long reasoning is slow on this hardware.
@@ -315,7 +320,7 @@ The model runs at temperature 0 with thinking off, because long reasoning is slo
 | SQL service | SQLite file | PostgreSQL or a cloud warehouse, with a read-only role per user |
 | Model service | llama.cpp on a laptop | vLLM on a GPU server, or a hosted model |
 | Access | Local machine only | Sign-in, service credentials, and table and row permissions |
-| Operations | Docker Compose, local trace files | Kubernetes or similar, central tracing, alerts on failure and decline rates |
+| Operations | Docker Compose, local trace files, `/metrics` that nothing collects | Kubernetes or similar, central tracing, collected metrics, alerts on failure and decline rates |
 
 ## Code layout and quick start
 
@@ -323,7 +328,7 @@ The model runs at temperature 0 with thinking off, because long reasoning is slo
 contracts/             shared Pydantic models for every API
 services/
   agent/
-    api.py             POST /ask (streams steps), web page
+    api.py             POST /ask (streams steps), GET /metrics, web page
     static/index.html  the web page itself
     systems/
       single.py        A: one call
@@ -338,6 +343,7 @@ services/
     charts.py          chart rules and checks
     prompts.py         every text the model reads, with one version id
     trace.py           one JSON line per step
+    metrics.py         counts of how requests end
   retrieval/
     api.py             POST /search, /values
     index.py           table, definition and value search

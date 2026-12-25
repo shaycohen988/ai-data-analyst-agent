@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx2
 import openai
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
@@ -29,6 +29,7 @@ from services.agent.clients import (
     SqlClient,
     SqlUnavailable,
 )
+from services.agent.metrics import Metrics
 from services.agent.run import Run
 from services.agent.systems import SYSTEMS
 from services.agent.trace import Trace
@@ -45,7 +46,7 @@ FAILURES = {
 
 
 def answer(
-    request: AskRequest, clients: Clients, traces: Path
+    request: AskRequest, clients: Clients, traces: Path, metrics: Metrics
 ) -> Iterator[StepEvent | AnswerEvent]:
     trace = Trace(traces, trace_id=uuid.uuid4().hex[:12])
     trace.write(
@@ -65,6 +66,7 @@ def answer(
                 break
     except GeneratorExit:
         trace.write("cancelled")
+        metrics.record(request, "cancelled")
         raise
     except tuple(FAILURES) as error:
         trace.write("error", error=repr(error))
@@ -75,6 +77,7 @@ def answer(
         trace.write("error", error=repr(error))
         final = run.failed("internal_error")
     trace.write("answer", **final.model_dump())
+    metrics.record(request, final.status, final.failure)
     yield AnswerEvent(answer=final)
 
 
@@ -89,6 +92,7 @@ class ClosingResponse(StreamingResponse):
 def create_app(clients: Clients, traces: Path, dataset: str) -> FastAPI:
     app = FastAPI(title="Agent service")
     traces.mkdir(parents=True, exist_ok=True)
+    metrics = Metrics()
     one_at_a_time = asyncio.Lock()  # The laptop runs a single model.
 
     @app.get("/", include_in_schema=False)
@@ -103,11 +107,15 @@ def create_app(clients: Clients, traces: Path, dataset: str) -> FastAPI:
     def info() -> Info:
         return Info(model=clients.model.name, dataset=dataset, prompt_version=prompts.VERSION)
 
+    @app.get("/metrics")
+    def metrics_page() -> Response:
+        return metrics.page()
+
     @app.post("/ask")
     async def ask(request: AskRequest) -> StreamingResponse:
         async def stream() -> AsyncIterator[str]:
             async with one_at_a_time:
-                events = answer(request, clients, traces)
+                events = answer(request, clients, traces, metrics)
                 try:
                     while event := await run_in_threadpool(next, events, None):
                         yield f"event: {event.type}\ndata: {event.model_dump_json()}\n\n"

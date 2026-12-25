@@ -33,5 +33,9 @@ jobs:
             --header 'content-type: application/json' \
             --data '{"question": "How many active customers live in Munich?"}' | tee answer.txt
           grep --quiet '"status":"answered"' answer.txt
+      - name: Read the metrics
+        run: |
+          curl --fail --silent http://localhost:8300/metrics | tee metrics.txt
+          grep --quiet '^agent_requests_total{.*outcome="answered".*} 1' metrics.txt
       - if: failure()
         run: $COMPOSE logs

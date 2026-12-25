@@ -10,6 +10,7 @@ from contracts.agent import Answer, AnswerEvent, AskRequest, Step
 from jobs import prepare
 from services.agent.api import answer
 from services.agent.clients import Clients, ModelClient, RetrievalClient, SqlClient
+from services.agent.metrics import Metrics
 from services.retrieval import api as retrieval_api
 from services.retrieval import embed
 from services.retrieval.index import Index
@@ -80,7 +81,7 @@ class Lab:
             return next(script)
 
         request = AskRequest(question=question, **options)
-        events = list(answer(request, self.clients(reply), self.traces))
+        events = list(answer(request, self.clients(reply), self.traces, Metrics()))
         assert isinstance(events[-1], AnswerEvent)
         assert not list(script), "the run ended before the script did"
         return [event.step for event in events[:-1]], events[-1].answer
