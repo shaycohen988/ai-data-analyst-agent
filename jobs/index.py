@@ -18,14 +18,14 @@ from services.retrieval.text import normalize, words
 MAX_DISTINCT = 20_000  # A column with more values holds free text or ids, not categories.
 MAX_VALUE_LENGTH = 80
 
+# UNINDEXED columns are only stored. The others are what a search looks at.
 SCHEMA = """
-CREATE TABLE tables (id INTEGER PRIMARY KEY, name TEXT UNIQUE, schema_text TEXT);
-CREATE VIRTUAL TABLE tables_fts USING fts5(names, about, tokenize = 'porter unicode61');
+CREATE VIRTUAL TABLE tables USING fts5(
+    names, about, table_name UNINDEXED, schema_text UNINDEXED, tokenize = 'porter unicode61'
+);
 CREATE TABLE vectors (table_id INTEGER, vector BLOB);
-CREATE TABLE embedding (model TEXT);
 CREATE TABLE links (source TEXT, target TEXT, PRIMARY KEY (source, target));
-CREATE TABLE definitions (id INTEGER PRIMARY KEY, text TEXT);
-CREATE VIRTUAL TABLE definitions_fts USING fts5(body, tokenize = 'porter unicode61');
+CREATE VIRTUAL TABLE definitions USING fts5(body, text UNINDEXED, tokenize = 'porter unicode61');
 CREATE TABLE value_columns (id INTEGER PRIMARY KEY, table_name TEXT, column_name TEXT);
 CREATE TABLE stored_values (id INTEGER PRIMARY KEY, column_id INTEGER, value TEXT, plain TEXT);
 CREATE VIRTUAL TABLE values_fts USING fts5(
@@ -65,21 +65,20 @@ def build_index(
             "INSERT INTO vectors VALUES (?, ?)",
             ((id_, vector.tobytes()) for (id_, _), vector in zip(passages, vectors, strict=True)),
         )
-        db.execute("INSERT INTO embedding VALUES (?)", (embedder.name,))
         _add_links(db, data)
         names = {source.stem for source in sources}
         notes = json.loads(definitions.read_text("utf-8")) if definitions.exists() else []
         for item in notes:
             if item["source"] in names:
-                row = db.execute("INSERT INTO definitions (text) VALUES (?)", (item["text"],))
                 db.execute(
-                    "INSERT INTO definitions_fts (rowid, body) VALUES (?, ?)",
-                    (row.lastrowid, words(item["text"])),
+                    "INSERT INTO definitions (body, text) VALUES (?, ?)",
+                    (words(item["text"]), item["text"]),
                 )
         db.execute("CREATE INDEX stored_values_plain ON stored_values (plain)")
         db.execute("CREATE INDEX stored_values_column ON stored_values (column_id)")
         db.execute("INSERT INTO values_fts (rowid, plain) SELECT id, plain FROM stored_values")
-        db.executemany("INSERT INTO built_from VALUES (?, ?)", built_from.items())
+        parts = built_from | {"embedding": embedder.name}
+        db.executemany("INSERT INTO built_from VALUES (?, ?)", parts.items())
         db.commit()
     finally:
         db.close()
@@ -153,9 +152,7 @@ def _add_table(db, data, source: str, name: str, explained: Explained) -> list[t
         for i, (line, note) in enumerate(lines)
     )
     header = f"{table.rows} rows" + (f". {explained.about}" if explained.about else "")
-    text = f"CREATE TABLE {quote(name)} ( -- {header}\n{body}\n);"
-    row = db.execute("INSERT INTO tables (name, schema_text) VALUES (?, ?)", (name, text))
-    id_ = row.lastrowid
+    schema_text = f"CREATE TABLE {quote(name)} ( -- {header}\n{body}\n);"
 
     names = " ".join(words(part) for part in [source, name, *(c.name for c in table.columns)])
     # The other words are only for search. A wrong one must not mislead the model that answers.
@@ -169,11 +166,11 @@ def _add_table(db, data, source: str, name: str, explained: Explained) -> list[t
         about += meaning
         text = ". ".join(filter(None, meaning))
         passages.append(f"{words(name)}, {words(column.name)}: {text}")
-    db.execute(
-        "INSERT INTO tables_fts (rowid, names, about) VALUES (?, ?, ?)",
-        (id_, names, words(" ".join(about))),
+    row = db.execute(
+        "INSERT INTO tables (names, about, table_name, schema_text) VALUES (?, ?, ?, ?)",
+        (names, words(" ".join(about)), name, schema_text),
     )
-    return [(id_, passage) for passage in passages]
+    return [(row.lastrowid, passage) for passage in passages]
 
 
 def _index_values(db, data, table: str, column: Column) -> list[str]:
@@ -203,7 +200,7 @@ def _index_values(db, data, table: str, column: Column) -> list[str]:
 
 
 def _add_links(db, data) -> None:
-    names = {name.lower(): name for (name,) in db.execute("SELECT name FROM tables")}
+    names = {name.lower(): name for (name,) in db.execute("SELECT table_name FROM tables")}
     for name in names.values():
         for key in data.execute(f"PRAGMA foreign_key_list({quoted(name)})"):
             target = names.get(key[2].lower())

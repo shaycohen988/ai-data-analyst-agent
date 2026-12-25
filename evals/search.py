@@ -56,7 +56,7 @@ class FirstVersion:
         self.db = sqlite3.connect(":memory:")
         self.db.execute("CREATE VIRTUAL TABLE t USING fts5(names, tokenize = 'porter unicode61')")
         with index._connect() as db:
-            rows = db.execute("SELECT rowid, names FROM tables_fts").fetchall()
+            rows = db.execute("SELECT rowid, names FROM tables").fetchall()
         self.db.executemany("INSERT INTO t (rowid, names) VALUES (?, ?)", rows)
 
     def search(self, query: str) -> SearchResponse:

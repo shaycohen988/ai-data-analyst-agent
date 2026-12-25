@@ -36,10 +36,10 @@ class Index:
         self.embedder = embedder
         self.small = small
         with self._connect() as db:
-            (model,) = db.execute("SELECT model FROM embedding").fetchone()
+            model = dict(db.execute("SELECT part, id FROM built_from")).get("embedding")
             if model != embedder.name:
                 raise ValueError(f"The index was built with {model}, not with {embedder.name}.")
-            rows = db.execute("SELECT id, name, schema_text FROM tables").fetchall()
+            rows = db.execute("SELECT rowid, table_name, schema_text FROM tables").fetchall()
             self.names = {id_: name for id_, name, _ in rows}
             self.schemas = {name: text for _, name, text in rows}
             self.links: dict[str, list[str]] = {}
@@ -81,8 +81,8 @@ class Index:
         if not (match := keyword_query(query)):
             return []
         return db.execute(
-            """SELECT d.id, d.text FROM definitions_fts f JOIN definitions d ON d.id = f.rowid
-               WHERE definitions_fts MATCH ? ORDER BY bm25(definitions_fts), d.id LIMIT 10""",
+            """SELECT rowid, text FROM definitions
+               WHERE definitions MATCH ? ORDER BY bm25(definitions), rowid LIMIT 10""",
             (match,),
         ).fetchall()
 
@@ -90,8 +90,8 @@ class Index:
         if not (match := keyword_query(query)):
             return []
         hits = db.execute(
-            f"""SELECT rowid FROM tables_fts WHERE tables_fts MATCH ?
-                ORDER BY bm25(tables_fts, 1, {ABOUT_WEIGHT}), rowid""",
+            f"""SELECT rowid FROM tables WHERE tables MATCH ?
+                ORDER BY bm25(tables, 1, {ABOUT_WEIGHT}), rowid""",
             (match,),
         )
         return [self.names[id_] for (id_,) in hits]
