@@ -20,6 +20,7 @@ from contracts.retrieval import (
     ValueMatch,
     ValuesResponse,
 )
+from services.retrieval.build import MAX_VALUE_LENGTH
 from services.retrieval.embed import Embedder
 from services.retrieval.text import keyword_query, normalize, trigram_query
 
@@ -94,6 +95,9 @@ class Index:
     def values(
         self, text: str, table: str | None = None, column: str | None = None, limit: int = 5
     ) -> ValuesResponse:
+        if len(text) > MAX_VALUE_LENGTH:
+            # The index holds no value this long, so it cannot tell whether this one exists.
+            return ValuesResponse(indexed=False)
         wanted = normalize(text)
         with self._connect() as db:
             columns = {

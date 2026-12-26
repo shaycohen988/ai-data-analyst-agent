@@ -314,7 +314,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 </tbody>
 </table>
-<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, <code>run_query</code> adds the warning about missing values to the result, and <code>finish</code> checks the claims.</p>
+<p><strong>The gate</strong> checks that the text is exactly one <code>SELECT</code>, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. Values over 80 characters are not in the index, so they are not checked, and a misspelled one gets no warning. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, <code>run_query</code> adds the warning about missing values to the result, and <code>finish</code> checks the claims.</p>
 <p><strong>Text in the database is untrusted.</strong> A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.</p>
 <p><strong>Long conversations are shortened.</strong> The model server refuses a prompt that does not fit its context window. The limit is a setting, <code>MODEL_CONTEXT_TOKENS</code>, and 2,048 tokens of it are reserved for the reply. When the next prompt of the agent would not fit, code shortens old results until the prompt fills about 60% of the window. It frees that much at once because llama.cpp reads everything after the first change again.</p>
 <ul>
@@ -401,7 +401,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #1a8f4f;outline-offset:2p
 </tr>
 <tr>
 <td>Values</td>
-<td>About 435,000 distinct text values from 296 columns</td>
+<td>About 435,000 distinct text values of up to 80 characters, from 296 columns</td>
 </tr>
 </tbody>
 </table>

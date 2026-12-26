@@ -135,7 +135,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 | Every claim in an investigation names the query behind it | Unsupported conclusions |
 | Every step is recorded | Failures nobody can explain |
 
-**The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, `run_query` adds the warning about missing values to the result, and `finish` checks the claims.
+**The gate** checks that the text is exactly one `SELECT`, that it compiles against the real schema, and that text values in its filters exist. The SQL service enforces the first two. The third gives one warning with the closest match, because some columns are not indexed. Values over 80 characters are not in the index, so they are not checked, and a misspelled one gets no warning. An empty result also gives one warning. The queries of an agent investigation do not pass the gate. There, `run_query` adds the warning about missing values to the result, and `finish` checks the claims.
 
 **Text in the database is untrusted.** A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.
 
@@ -199,7 +199,7 @@ The question does not say which tables exist, what the business terms mean, or h
 | --- | --- |
 | Tables | 75 tables: names, columns, keys, facts and descriptions. 948 vectors |
 | Definitions | 495 business notes, such as "issuance after transaction means `'POPLATEK PO OBRATU'`". One vector each |
-| Values | About 435,000 distinct text values from 296 columns |
+| Values | About 435,000 distinct text values of up to 80 characters, from 296 columns |
 
 ### Finding the right context
 

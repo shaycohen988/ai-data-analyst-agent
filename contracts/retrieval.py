@@ -44,4 +44,6 @@ class ValueMatch(Message):
 class ValuesResponse(Message):
     matches: list[ValueMatch] = Field(default=[], description="Closest first")
     exact: bool = Field(default=False, description="One of the matches equals the text exactly")
-    indexed: bool = Field(default=True, description="False if the requested column has no index")
+    indexed: bool = Field(
+        default=True, description="False if the column has no index, or the text is too long for it"
+    )
