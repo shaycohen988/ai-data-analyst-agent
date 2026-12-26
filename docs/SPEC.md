@@ -1,6 +1,6 @@
 # AI data analyst agent: spec and architecture
 
-Status, 2026-12-25: the app is built and runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has not, so there are no accuracy results.
+Status, 2026-12-26: the app is built and runs with Qwen3.5-4B on the laptop. Search has been measured. The accuracy of the answers has been measured only on 80 dev questions, which is too few to say which system is better, so no accuracy results are given here.
 
 ## Summary
 
@@ -254,7 +254,7 @@ BIRD normally gives the model the right database and note for each question. Her
 | E2 | Systems A, B and C on questions | Is autonomy worth its cost on simple tasks? |
 | E3 (done) | Search by words, by meaning and both, on original and reworded questions, with human and generated descriptions | Do embeddings and generated descriptions find more? |
 
-E3 is reported under [Finding the right context](#finding-the-right-context). `evals.run` can run E1 and E2, which have no results yet. It asks questions only, so investigations cannot be measured yet.
+E3 is reported under [Finding the right context](#finding-the-right-context). `evals.run` can run E1 and E2. E1 has no results yet. E2 has been run only for systems B and C on 80 dev questions, and was inconclusive. The runner asks questions only, so investigations cannot be measured yet.
 
 ### Metrics
 
@@ -457,4 +457,4 @@ This is a starting list, not a full literature review.
 
 **Measured on this machine:** search recall, rejected reference queries (0 of 496), schema size, merged database checks, value index size, the worked examples, and statistical power.
 
-**Not known yet:** speed on the benchmark, accuracy of any system, and how well either model uses tools on this task.
+**Not known yet:** accuracy on the test questions, which system is better, and how well the 9B does on this task.

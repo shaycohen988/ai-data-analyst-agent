@@ -79,9 +79,9 @@ After any change, start the app again with `.\start.ps1` or `docker compose up -
 
 ## Evaluation
 
-The benchmark is a [corrected release of BIRD Mini-Dev](https://github.com/uiuc-kang-lab/text_to_sql_benchmarks), with its 11 databases merged into one. The first search finds every table and definition a question needs for 94% of the 336 test questions. **How often the final answers are right has not been measured yet.**
+The benchmark is a [corrected release of BIRD Mini-Dev](https://github.com/uiuc-kang-lab/text_to_sql_benchmarks), with its 11 databases merged into one. The first search finds every table and definition a question needs for 94% of the 336 test questions. **How often the final answers are right has been measured only on 80 dev questions, which is too few to say which system is better.**
 
-To measure it, prepare the data:
+To measure it yourself, prepare the data:
 
 ```sh
 uv run python -m jobs.download_bird      # about 350 MB, 1.5 GB unpacked
