@@ -17,10 +17,9 @@ It handles two kinds of request:
 
 The project should show two things: the agent is reliable by design, and its value can be measured against simpler systems.
 
-<!-- page: skip -->
 ## Worked examples
 
-The model's steps are scripted by hand to show the design. Search results and query results are real outputs from the merged database.
+The model's steps are scripted by hand to show the design. They are not a recording of a real model. Search results and query results are real outputs from the merged database.
 
 **Question:** How many accounts in East Bohemia are billed after each transaction?
 
@@ -43,7 +42,6 @@ The model's steps are scripted by hand to show the design. Search results and qu
 
 1. Search (code) returns what comes closest: `yearmonth`, `posts`, `loan` and `Patient`. None describes employees or leave.
 2. `decline`: nothing in the warehouse can answer this.
-<!-- page: end -->
 
 ## Decisions
 
@@ -63,7 +61,7 @@ The model's steps are scripted by hand to show the design. Search results and qu
 
 ## System overview
 
-```diagram-services
+```text
         Web page (answers, charts, live steps)      Evaluation
                       │ POST /ask                      │
  ┌─ Docker Compose ───▼────────────────────────────────▼─┐
@@ -94,13 +92,13 @@ The model's steps are scripted by hand to show the design. Search results and qu
 - **Split by data and security, not by function.** Answers, charts, traces and metrics stay in the agent service, because they own nothing separate.
 - **The hard checks live with the database.** The SQL service refuses anything that is not a single, compiling, read-only `SELECT`, whoever asks.
 - **Direct calls, private network.** Steps are strictly sequential, so a message queue would add delay and nothing else. Only the agent service is reachable from the browser. Retrieval and SQL have no internet access.
-- **A job, not a service, prepares the data.** It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote.
+- **A job, not a service, prepares the data.** It runs before the services start, does only what has changed, and exits. It asks the model for descriptions but never runs SQL that a model wrote. Only this job writes `warehouse.db` and `index.db`. The services open them read-only.
 
 **What the split costs.** More to start, network failures between parts, and harder debugging. For one user on a laptop, a single app would be enough. The split is worth showing because the SQL boundary is a real security gain, and because each service can be stopped to test recovery.
 
 ## Agent flow: the model chooses the route, code decides what is allowed
 
-```diagram-flow
+```text
  question ─► Search (code) ─► Agent (model picks each step) ◄──► Tools
                                  │  ▲
                           submit │  │ rejected, with the reason
@@ -174,7 +172,7 @@ In an investigation the agent chooses the chart type and columns with `make_char
 
 The question does not say which tables exist, what the business terms mean, or how values are spelled. A database does not say it either: names such as `A11` or `disp` explain nothing. So the system adds context twice.
 
-```diagram-rag
+```text
  once, when data changes     Copy ──► Describe (model) ──► Index (words, meaning)
                                                                   │
  for every question          Question ──► Retrieve ◄──────────────┘
