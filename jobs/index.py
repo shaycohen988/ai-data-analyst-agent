@@ -13,7 +13,16 @@ from pathlib import Path
 from typing import Any
 
 from jobs.describe import known
-from jobs.facts import Column, Table, literal, quoted, read_notes, read_table, shorten
+from jobs.facts import (
+    Column,
+    Table,
+    column_key,
+    literal,
+    quoted,
+    read_notes,
+    read_table,
+    shorten,
+)
 from services.retrieval.build import IndexBuilder, new_index
 from services.retrieval.embed import Embedder
 
@@ -70,7 +79,7 @@ def table_names(source: Path) -> list[str]:
 
 @dataclass
 class Explained:
-    """What is known about a table. Columns are listed by lower-case name."""
+    """What is known about a table. Columns are listed by `column_key`."""
 
     about: str
     other_words: list[str]
@@ -82,7 +91,7 @@ class Explained:
 def _explain(descriptions: Path, texts: dict[str, Any], table: str) -> Explained:
     written = texts.get(table, {})
     notes = read_notes(descriptions, table)
-    columns = {name.strip().lower(): text for name, text in written.get("columns", {}).items()}
+    columns = {column_key(name): text for name, text in written.get("columns", {}).items()}
     return Explained(
         about=known(written.get("description")),
         other_words=written.get("other_words", []),
@@ -100,7 +109,7 @@ def _add_table(
     listed = {column.name: _store_values(index, data, name, column) for column in table.columns}
     columns = {}
     for column in table.columns:
-        key = column.name.strip().lower()
+        key = column_key(column.name)
         columns[column.name] = [
             explained.columns.get(key, ""),
             *explained.column_words.get(key, []),
@@ -120,7 +129,7 @@ def _add_table(
 def _schema_text(table: Table, explained: Explained, listed: dict[str, list[str]]) -> str:
     lines = []
     for column in table.columns:
-        key = column.name.strip().lower()
+        key = column_key(column.name)
         meaning = shorten(explained.columns.get(key, "")).rstrip(".")
         comment = [f"probably: {meaning}" if meaning and key in explained.guessed else meaning]
         if values := listed[column.name]:

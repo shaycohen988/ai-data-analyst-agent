@@ -22,6 +22,7 @@ from jobs.facts import (
     MAX_NOTE_LENGTH,
     Column,
     Table,
+    column_key,
     literal,
     quoted,
     read_notes,
@@ -193,9 +194,9 @@ def _missing(db: sqlite3.Connection, descriptions: Path, texts: dict) -> list[tu
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     ).fetchall():
         entry = texts.get(table, {})
-        known = {*read_notes(descriptions, table), *map(str.lower, entry.get("columns", {}))}
+        known = {*read_notes(descriptions, table), *map(column_key, entry.get("columns", {}))}
         names = [name for (_, name, *_) in db.execute(f"PRAGMA table_xinfo({quoted(table)})")]
-        columns = [name for name in names if name.strip().lower() not in known]
+        columns = [name for name in names if column_key(name) not in known]
         if columns or not entry.get("description"):
             todo.append((table, columns))
     return todo
@@ -208,7 +209,7 @@ def _describe_table(
     lines = {}
     for column in table.columns:
         examples = f"examples {', '.join(map(literal, column.examples))}" if column.examples else ""
-        note = shorten(notes.get(column.name.strip().lower(), ""))
+        note = shorten(notes.get(column_key(column.name), ""))
         parts = [f"{column.name} {column.kind}".strip(), note, examples, *column.facts()]
         lines[column.name] = "- " + "; ".join(part for part in parts if part)
     about = f"Table {table.name}, {table.rows} rows. Its columns:\n" + "\n".join(lines.values())

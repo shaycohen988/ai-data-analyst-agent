@@ -98,8 +98,16 @@ def literal(value) -> str:
     return str(value)
 
 
+def column_key(name: str) -> str:
+    """The name without case and outer spaces, which people and the model may write differently.
+
+    Whatever is written about a column is found by it.
+    """
+    return name.strip().lower()
+
+
 def read_notes(descriptions: Path, table: str) -> dict[str, str]:
-    """What people wrote about the columns of a table, by lower-case column name.
+    """What people wrote about the columns of a table, by `column_key`.
 
     The files are in the format that BIRD uses. A table name exists only once, so it does not
     matter which source it came from.
@@ -113,7 +121,7 @@ def read_notes(descriptions: Path, table: str) -> dict[str, str]:
             parts = [row.get("column_description"), row.get("value_description")]
             text = ". ".join(" ".join(part.split()) for part in parts if part and part.strip())
             if text:
-                notes[row["original_column_name"].strip().lower()] = text
+                notes[column_key(row["original_column_name"])] = text
     return notes
 
 

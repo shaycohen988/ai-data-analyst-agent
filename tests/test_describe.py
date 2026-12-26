@@ -80,6 +80,15 @@ def test_nothing_is_asked_twice(clinic):
     assert run(clinic)[1] == []
 
 
+def test_a_column_with_spaces_around_its_name_is_described_once(tmp_path):
+    db = sqlite3.connect(tmp_path / "warehouse.db")
+    db.execute('CREATE TABLE shops (id INTEGER PRIMARY KEY, " city " TEXT)')
+    db.close()
+    texts, _ = run(tmp_path)
+    assert list(texts["shops"]["columns"]) == ["id", " city "]
+    assert run(tmp_path)[1] == []
+
+
 def test_text_from_people_is_kept(clinic):
     folder = clinic / "descriptions" / "clinic"
     folder.mkdir(parents=True)
