@@ -55,7 +55,7 @@ The model's steps are scripted by hand to show the design. They are not a record
 | Model | **Qwen3.5-4B by default.** `start.ps1` can also start the 9B | Published tool-use scores disagree on which is better |
 | Services | **Three of our own** (Agent, Retrieval, SQL) plus the model server | Each owns its own data, and only one can open the database |
 | MCP | **Not used** | Our agent uses plain HTTP. We own both ends, so MCP between them would add a layer and gain nothing |
-| Order of work | **Build first, evaluate after** | The model check comes once the code is ready. The cost is stated under Risks |
+| Order of work | **Build first, evaluate after** | Only finished code can show how well a model uses tools. The cost is stated under Risks |
 
 **Not included:** changing data, databases other than SQLite, multi-turn conversation, user accounts, multiple agents, and fine-tuning.
 
@@ -398,7 +398,6 @@ evals/
   reword.py            says the questions in other words
   oracle.py            known answers, must score 100%
   false_rejects.py     valid queries that the checks refuse
-  model_check.py       speed and tool calls of a model
 sample/                small shop database for the quick start
 tests/                 all tests, with a scripted fake model
 compose.yaml           all containers, compose.fake.yaml adds a scripted model
@@ -434,7 +433,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 | Risk | Response |
 | --- | --- |
 | Too slow for several model calls per request | I found no published speed for this chip (Core Ultra 9 185H, Intel Arc). A first look with the 4B: about 16 tokens written per second, 10 to 35 seconds for a simple question on the sample shop, and 2 minutes for an investigation. The 9B left under 1 GB of memory free. If it is too slow, use a smaller model or a hosted one, which is a configuration change |
-| The small model uses tools badly, or loses track in long investigations | `evals.model_check` measures how many tool calls of a model can be used. Another model is a configuration change |
+| The small model uses tools badly, or loses track in long investigations | A short run of `evals.run` with `--system agent --limit 20`, then grading and the report, shows the invalid calls, time and tokens of a model. Those 20 questions are about one database. `--every 8` instead of the limit takes 20 from all four dev databases. Investigations are not covered. Another model is a configuration change |
 | Tool-use scores disagree between sizes | The 9B leads on BFCL-V4 (66.1 against 50.3) but not on TAU2-Bench (79.1 against 79.9). They have not been compared on our own task |
 | Definitions are easier to find than real company documents, because each was written for one question | Stated as a limitation. Reworded questions in E3 test it |
 | A generated description is wrong and misleads the model that answers | Marked as a guess until a person has checked it, if it explains a column. E3 compares generated with human descriptions |

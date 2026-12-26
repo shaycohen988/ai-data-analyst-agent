@@ -1,5 +1,6 @@
 """The grader decides every number in the results, so it is tested like the services are."""
 
+import json
 import sqlite3
 import sys
 from types import SimpleNamespace
@@ -64,11 +65,10 @@ def test_mcnemar_matches_a_sign_test_done_by_hand():
     assert mcnemar(0, 0) == 1
 
 
-def record(id_, outcome, attempt=0):
+def record(id_, outcome):
     usage = {"model_calls": 1, "prompt_tokens": 10, "completion_tokens": 5}
     return {
         "id": id_,
-        "attempt": attempt,
         "outcome": outcome,
         "elapsed_ms": 1000,
         "usage": usage,
@@ -82,12 +82,6 @@ def test_report_compares_runs_question_by_question():
     report = render({"a": first, "b": second})
     assert "| a | 3 | 33.3% |" in report
     assert "| a vs b | 0 | 2 | 0.500 (inconclusive) |" in report
-
-
-def test_report_counts_only_questions_that_are_always_right():
-    records = [record("1", "correct"), record("1", "wrong", 1), record("2", "correct")]
-    records.append(record("2", "correct", 1))
-    assert "| a | 50.0% |" in render({"a": records})
 
 
 def test_search_is_right_only_if_nothing_is_missing(index):
@@ -116,16 +110,44 @@ def test_a_question_counts_as_reworded_only_if_ordinary_words_change():
     assert kept("Who is Batman?", "Who is Batman?") == ([], 0)  # Nothing in it can change.
 
 
-def test_the_runner_marks_its_requests_as_evaluation(lab, tmp_path, monkeypatch):
-    clients = lab.clients(lambda _body: ("decline", {"reason": "No data."}))
-    service = TestClient(create_app(clients, lab.traces, "bird"))
-    question = Question("1", "shop", "Who took sick leave?", "", "SELECT 1")
-    monkeypatch.setattr(run, "httpx2", SimpleNamespace(Client=lambda **_options: service))
+DECLINE = ("decline", {"reason": "No data."})
+
+
+@pytest.fixture
+def evaluate(lab, tmp_path, monkeypatch):
+    """Runs the runner on three questions, against a model that replies as told.
+
+    Returns the agent service that was asked.
+    """
+    questions = [Question(id_, "shop", f"Question {id_}?", "", "SELECT 1") for id_ in "123"]
     monkeypatch.setattr(run, "RUNS", tmp_path / "runs")
-    monkeypatch.setattr(dataset, "load", lambda _split: [question])
+    monkeypatch.setattr(dataset, "load", lambda _split: questions)
     monkeypatch.setattr(dataset, "checksum", lambda: "none")
-    monkeypatch.setattr(sys, "argv", ["run", "dev", "--system", "agent", "--name", "marked"])
-    run.main()
+    monkeypatch.setattr(sys, "argv", ["run", "dev", "--system", "agent", "--name", "small"])
+
+    def start(reply) -> TestClient:
+        service = TestClient(create_app(lab.clients(reply), lab.traces, "bird"))
+        monkeypatch.setattr(run, "httpx2", SimpleNamespace(Client=lambda **_options: service))
+        run.main()
+        return service
+
+    return start
+
+
+def test_the_runner_marks_its_requests_as_evaluation(evaluate):
+    service = evaluate(lambda _body: DECLINE)
     page = service.get("/metrics").text
     assert 'source="evaluation"' in page
     assert 'source="user"' not in page
+
+
+def test_a_run_started_again_skips_the_questions_that_have_an_answer(evaluate, tmp_path):
+    replies = iter([DECLINE, 503])  # The model server stops during the second question.
+    with pytest.raises(SystemExit, match="Stopped at question 2"):
+        evaluate(lambda _body: next(replies))
+
+    asked = []
+    evaluate(lambda body: asked.append(body["messages"][1]["content"]) or DECLINE)
+    assert [text.rpartition("Question: ")[2] for text in asked] == ["Question 2?", "Question 3?"]
+    lines = (tmp_path / "runs" / "small.jsonl").read_text("utf-8").splitlines()
+    assert [json.loads(line)["id"] for line in lines] == ["1", "2", "3"]

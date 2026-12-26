@@ -100,15 +100,13 @@ class ModelClient:
         self.name = name
         self.extra_body = extra_body or {}
 
-    def reply(
-        self, messages: list[dict], temperature: float, tools: list[dict] | None = None
-    ) -> Reply:
+    def reply(self, messages: list[dict], tools: list[dict] | None = None) -> Reply:
         options: dict[str, Any] = {"tools": tools, "tool_choice": "required"} if tools else {}
         try:
             completion = self.client.chat.completions.create(
                 model=self.name,
                 messages=messages,
-                temperature=temperature,
+                temperature=0,
                 max_tokens=MAX_REPLY_TOKENS,
                 extra_body=self.extra_body,
                 **options,

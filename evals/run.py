@@ -1,7 +1,7 @@
 """Sends benchmark questions to the agent service and records the answers.
 
     python -m evals.run dev --system agent --name agent-9b
-    python -m evals.run dev --system agent --name consistency --repeat 5 --temperature 0.7
+    python -m evals.run dev --system agent --name quick-look --limit 20
 
 A run can be stopped and started again: questions that already have an answer are skipped.
 """
@@ -36,8 +36,6 @@ def main() -> None:
         default="search",
         help="perfect: give the needed tables and the right definition instead of searching",
     )
-    parser.add_argument("--repeat", type=int, default=1)
-    parser.add_argument("--temperature", type=float, default=0)
     parser.add_argument(
         "--every", type=int, default=1, help="2 takes every second question, from every database"
     )
@@ -70,23 +68,17 @@ def main() -> None:
     done = set()
     if output.exists():
         records = [json.loads(line) for line in output.read_text("utf-8").splitlines()]
-        done = {(record["id"], record["attempt"]) for record in records}
-    todo = [
-        (question, attempt)
-        for attempt in range(args.repeat)
-        for question in questions
-        if (question.id, attempt) not in done
-    ]
+        done = {record["id"] for record in records}
+    todo = [question for question in questions if question.id not in done]
     index = Index(dataset.INDEX, embed.load()) if args.context == "perfect" else None
     started = time.perf_counter()
     with output.open("a", encoding="utf-8") as file:
-        for number, (question, attempt) in enumerate(todo, start=1):
+        for number, question in enumerate(todo, start=1):
             request = AskRequest(
                 question=question.text,
                 system=args.system,
                 source="evaluation",
                 settings=Settings(
-                    temperature=args.temperature,
                     **({"definitions": 0} if args.context == "no-definitions" else {}),
                     context=_perfect_context(index, question) if index else None,
                     write_text=False,  # Only the query is graded.
@@ -97,7 +89,6 @@ def main() -> None:
                 sys.exit(f"Stopped at question {question.id}: {answer.text} Run again to resume.")
             record = {
                 "id": question.id,
-                "attempt": attempt,
                 "sql": answer.queries[0].sql if answer.queries else None,
                 **answer.model_dump(include={"status", "failure", "trace_id", "invalid_calls"}),
                 "usage": answer.usage.model_dump(),

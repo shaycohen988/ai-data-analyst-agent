@@ -45,31 +45,21 @@ def render(runs: dict[str, list[dict]]) -> str:
             f"| {sum(record['invalid_calls'] for record in records)} |"
         )
 
-    single = {name: _by_question(records) for name, records in runs.items()}
-    if any(len(attempts) > 1 for run in single.values() for attempts in run.values()):
-        lines += ["", "| Run | Correct in every attempt |", "| --- | --- |"]
-        lines += [
-            f"| {name} | {sum(map(all, run.values())) / len(run):.1%} |"
-            for name, run in single.items()
-        ]
-    elif len(runs) > 1:
+    if len(runs) > 1:
+        correct = {
+            name: {record["id"]: record["outcome"] == "correct" for record in records}
+            for name, records in runs.items()
+        }
         lines += ["", "| Comparison | Only first right | Only second right | p |"]
         lines.append("|" + " --- |" * 4)
-        for (first, a), (second, b) in combinations(single.items(), 2):
+        for (first, a), (second, b) in combinations(correct.items(), 2):
             shared = a.keys() & b.keys()
-            only_a = sum(a[id_][0] and not b[id_][0] for id_ in shared)
-            only_b = sum(b[id_][0] and not a[id_][0] for id_ in shared)
+            only_a = sum(a[id_] and not b[id_] for id_ in shared)
+            only_b = sum(b[id_] and not a[id_] for id_ in shared)
             verdict = mcnemar(only_a, only_b)
             note = "" if verdict < 0.05 else " (inconclusive)"
             lines.append(f"| {first} vs {second} | {only_a} | {only_b} | {verdict:.3f}{note} |")
     return "\n".join(lines)
-
-
-def _by_question(records: list[dict]) -> dict[str, list[bool]]:
-    grouped: dict[str, list[bool]] = {}
-    for record in records:
-        grouped.setdefault(record["id"], []).append(record["outcome"] == "correct")
-    return grouped
 
 
 if __name__ == "__main__":

@@ -200,6 +200,11 @@ def test_every_step_is_traced_under_one_id(lab):
     assert {record["trace_id"] for record in trace} == {answer.trace_id}
 
 
+def test_the_model_always_runs_at_temperature_0(lab):
+    lab.ask("Who?", [("decline", {"reason": "No data."})])
+    assert [request["temperature"] for request in lab.requests] == [0]
+
+
 def test_only_the_agent_sees_the_names_of_the_other_tables(lab):
     shown = Table(name="orders", schema_text="CREATE TABLE orders ( -- 2000 rows\n);")
     context = SearchResponse(tables=[shown], all_tables=["customers", "orders", "returns"])

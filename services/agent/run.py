@@ -95,7 +95,7 @@ class Run:
 
     def ask_model(self, messages: list[dict], tools: list[dict] | None = None) -> Reply:
         started = time.perf_counter()
-        reply = self.clients.model.reply(messages, self.request.settings.temperature, tools)
+        reply = self.clients.model.reply(messages, tools)
         self.usage.model_calls += 1
         self.usage.prompt_tokens += reply.usage.prompt_tokens
         self.usage.completion_tokens += reply.usage.completion_tokens
