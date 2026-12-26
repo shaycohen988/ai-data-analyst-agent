@@ -127,7 +127,7 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 | At most 8 steps for a question, 20 for an investigation | Endless loops |
 | The first repeated call gets a warning, the second ends the run | Getting stuck |
 | Tool arguments are validated | Malformed calls crashing the run |
-| Results are shortened before the prompt outgrows the context window | Long runs failing at the model server |
+| Results are shortened once the model server refuses a prompt | Long runs failing at the model server |
 | Read-only database with an allow-list | Changed or leaked data |
 | 10 seconds and 100 rows per query. A single long built-in function can exceed the time | Runaway queries |
 | Every claim in an investigation names the query behind it | Unsupported conclusions |
@@ -137,16 +137,16 @@ A question uses 5 tools and an investigation 7, because small models choose wors
 
 **Text in the database is untrusted.** A stored value could contain instructions aimed at the model. Every tool the model can call only reads, so the worst outcome is a wrong answer, not a damaged database.
 
-**Long conversations are shortened.** The model server refuses a prompt that does not fit its context window. The limit is a setting, `MODEL_CONTEXT_TOKENS`, and 2,048 tokens of it are reserved for the reply. When the next prompt of the agent would not fit, code shortens old results until the prompt fills about 60% of the window. It frees that much at once because llama.cpp reads everything after the first change again.
+**Results are shortened when the model server refuses a prompt.** A long first message and one very wide result may not fit the context window together. Only the server knows the exact size of a prompt, and llama.cpp refuses one that is too long almost at once. So code waits for a refusal, with status 400. Then it shortens the results and sends the prompt once more.
 
-- **Query results go first, starting with the oldest.** What remains is the column names, the first 3 rows, the number of rows, and a note.
-- **Schemas from `find_tables` go only if the prompt still does not fit,** because a small model may invent column names when a schema disappears. The names of the tables remain.
-- **The system prompt, the first message, every plan and the last step stay whole.** There is one exception: a newest result that is too big for the room that is left keeps the rows that fit.
-- **The model can ask again.** A shortened call may be made once more before it counts as repeated, and `find_tables` shows a shortened table again.
-- **The size is the last count of the model server plus an estimate** for what was added or shortened since. The estimate is one token per 2 characters, or more in other alphabets, which is meant to be too high rather than too low. If the prompt still seems too long after everything was shortened, it is sent anyway, because only the server knows for sure.
-- **Only the conversation with the model changes.** Claims, charts, the answer and the page use the full results. The trace has one `shortened` event each time, with the results concerned and the size before and after.
+- **Every query result in the conversation is cut,** including the newest. What remains is the column names, the first 3 rows, the number of rows, and a note. A result that this would not make shorter stays as it is.
+- **Everything else stays whole:** the system prompt, the first message, schemas and plans.
+- **One retry for each refused prompt.** If the server refuses it again, or if there was nothing to cut, the run ends as `failed`. So a first message that is too long is not sent again.
+- **Results that were cut stay cut.** The model may repeat a call whose result was cut, because it no longer sees all of it. The step limit still applies.
+- **The report of the pipeline follows the same rule.** In an investigation, the fixed pipeline sends all its results in one message. None is left out: each keeps its name, its columns and the number of rows.
+- **Only the conversation with the model changes.** Claims, charts, the answer and the page use the full results. The trace has one `shortened` event each time, with the results concerned.
 
-**The report of the pipeline shares the room.** In an investigation, the fixed pipeline sends all its results in one message, so there are no old steps to shorten. If they do not fit, every result gets an equal share of the room and keeps the rows that fit, and what small results leave over goes to the larger ones. None is left out: each keeps at least its name, its columns and the number of rows. The limit, the estimate and the `shortened` event are the same as for the agent.
+**Known limit.** Some model servers silently cut a prompt that is too long, instead of refusing it. Then nothing is shortened, and the model may answer without having seen all of the prompt.
 
 No other prompt is shortened.
 
@@ -287,7 +287,7 @@ Grading is separate from generation, so a grading fix never requires rerunning t
 | SQL service down | `failed`. An unchecked query is never presented as an answer |
 | Model server down | `failed` for a user. An evaluation run stops and can resume |
 | Step limit reached | `failed`, with the trace |
-| Prompt too long for the model | The agent and the report of the pipeline show less of the results first. If the server still refuses the prompt, `failed` |
+| Prompt too long for the model | The agent and the report of the pipeline shorten their results and send the prompt once more. If the server refuses it again, `failed` |
 
 **`GET /metrics` on the agent service shows how requests end and what they cost,** in the Prometheus text format.
 
@@ -360,7 +360,7 @@ services/
       pipeline.py      B: fixed steps
       agent.py         C: tool-using agent, both modes
       common.py        first search and answer, shared by all three
-    conversation.py    what the agent and the report are sent: context window, loops
+    conversation.py    what the agent and the report are sent, shorter if refused
     tools.py           tool definitions, argument validation, claim checks
     gate.py            checks on the final query of a question
     run.py             state of one request
@@ -410,7 +410,7 @@ Services share only `contracts` and never import each other's code. Only two mod
 **Quick start.** The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:
 
 ```text
-cp .env.example .env     # model address, name, key and context window
+cp .env.example .env     # model address, name and key
 docker compose up        # starts with the sample database
 ```
 
@@ -419,7 +419,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 **Tests** run without a model:
 
 - **SQL service:** writes, `ATTACH`, several statements and slow queries are refused, even when called directly. Two known traps are covered: SQLite accepts a misspelled column in double quotes by default, and `EXPLAIN DELETE` compiles.
-- **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation or report that outgrows the context window.
+- **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation or report that the model server refuses.
 - **Charts:** each result shape gets the right chart.
 - **Preparing data:** only what has changed is done again, and text from people always wins.
 - **Building the index:** what is stored is found again, and a build that fails leaves the previous index in place.

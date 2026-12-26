@@ -12,7 +12,6 @@ from contracts.agent import Usage
 from contracts.retrieval import SearchRequest, SearchResponse, ValuesRequest, ValuesResponse
 from contracts.sql import RunRequest, RunResponse
 
-CONTEXT_TOKENS = 24_576  # Unless a setting says otherwise.
 MAX_REPLY_TOKENS = 2_048
 
 
@@ -33,7 +32,11 @@ class ModelUnavailable(Unavailable):
 
 
 class ModelError(Exception):
-    """The model server answered, but refused the request. Usually the text is too long."""
+    """The model server answered, but refused the request."""
+
+
+class PromptRefused(ModelError):
+    """It refused the prompt itself. Usually the text is too long."""
 
 
 class RetrievalClient:
@@ -92,22 +95,10 @@ class Reply:
 class ModelClient:
     """Any server with an OpenAI-compatible chat API."""
 
-    def __init__(
-        self,
-        client: openai.OpenAI,
-        name: str,
-        extra_body: dict | None = None,
-        context_tokens: int = CONTEXT_TOKENS,
-    ):
+    def __init__(self, client: openai.OpenAI, name: str, extra_body: dict | None = None):
         self.client = client
         self.name = name
         self.extra_body = extra_body or {}
-        self.context_tokens = context_tokens
-
-    @property
-    def prompt_limit(self) -> int:
-        """What is left of the window for the prompt."""
-        return self.context_tokens - MAX_REPLY_TOKENS
 
     def reply(
         self, messages: list[dict], temperature: float, tools: list[dict] | None = None
@@ -124,6 +115,8 @@ class ModelClient:
             )
         except (openai.APIConnectionError, openai.InternalServerError) as exception:
             raise ModelUnavailable(str(exception)) from exception
+        except openai.BadRequestError as exception:
+            raise PromptRefused(str(exception)) from exception
         except openai.APIStatusError as exception:
             raise ModelError(str(exception)) from exception
 

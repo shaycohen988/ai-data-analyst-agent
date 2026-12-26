@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from contracts.agent import QueryResult, Step
 from services.agent import gate, prompts, tools
 from services.agent.clients import Reply
-from services.agent.conversation import Report
+from services.agent.conversation import Conversation
 from services.agent.run import Run, Solution
 from services.agent.systems.common import answer_with, extract_sql, first_search
 
@@ -104,7 +104,9 @@ def _investigate(run: Run) -> Solution:
     if not run.queries:
         return run.failed("query_rejected")
 
-    report = Report(run, tools.schemas(["finish"]))
+    results = run.queries.values()
+    report = Conversation(run, tools.schemas(["finish"]))
+    report.add(prompts.report(run.request.question, results), results)
     for _ in range(2):  # Unsupported claims go back to the model once, as they do for the agent.
         started = time.perf_counter()
         conclusion = _arguments(run, report.ask(), "finish", tools.Finish)

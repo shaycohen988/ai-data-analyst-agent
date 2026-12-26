@@ -63,17 +63,15 @@ class Lab:
         self.sql = SqlClient(TestClient(sql_api.create_app(warehouse)))
         self.traces = traces
         self.requests: list[dict] = []  # What the model was asked.
-        self.options: dict = {}  # For the model client.
-        self.count_prompt = lambda body: 10  # The prompt tokens that the model server reports.
 
     def clients(self, reply) -> Clients:
         client = openai.OpenAI(
             base_url="http://testserver/v1",
             api_key="none",
-            http_client=TestClient(create_app(reply, self.count_prompt)),
+            http_client=TestClient(create_app(reply)),
             max_retries=0,
         )
-        return Clients(self.retrieval, self.sql, ModelClient(client, "scripted", **self.options))
+        return Clients(self.retrieval, self.sql, ModelClient(client, "scripted"))
 
     def ask(self, question: str, replies: list, **options) -> tuple[list[Step], Answer]:
         script = iter(replies)

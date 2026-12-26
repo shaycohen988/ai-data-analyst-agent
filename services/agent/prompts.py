@@ -11,7 +11,7 @@ from contracts.sql import Cell
 VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:8]
 
 MAX_ROWS = 20
-KEPT_ROWS = 3  # Of an old result, once the conversation gets too long.
+KEPT_ROWS = 3  # Of a result that was shortened.
 MAX_CELL = 100
 MAX_NAMES = 300
 
@@ -98,13 +98,9 @@ def question(text: str, found: SearchResponse, can_search: bool = False) -> str:
     return "\n\n".join([*parts, f"Question: {text}"])
 
 
-def knowledge(found: SearchResponse, shortened: bool = False) -> str:
-    """Tables and definitions. `shortened` leaves only the names of the tables."""
+def knowledge(found: SearchResponse) -> str:
     parts = []
-    if found.tables and shortened:
-        names = ", ".join(table.name for table in found.tables)
-        parts.append(f"Tables: {names}\n(shortened to save space, find_tables shows the columns)")
-    elif found.tables:
+    if found.tables:
         parts.append("Schema:\n" + "\n\n".join(table.schema_text for table in found.tables))
     if found.definitions:
         notes = "\n".join(f"- {definition.text}" for definition in found.definitions)
@@ -112,23 +108,23 @@ def knowledge(found: SearchResponse, shortened: bool = False) -> str:
     return "\n\n".join(parts) or "No table or definition matches the question."
 
 
-def report(text: str, results: Iterable[str]) -> str:
+def report(text: str, results: Iterable[QueryResult]) -> list[dict]:
     """All results of the pipeline in one message, for its conclusion."""
-    return "\n\n".join([f"Question: {text}", *results])
+    return messages(REPORTER, "\n\n".join([f"Question: {text}", *map(show_result, results)]))
 
 
 def describe(text: str, result: QueryResult) -> list[dict]:
     return messages(DESCRIBER, f"Question: {text}\n\n{show_result(result)}")
 
 
-def show_result(result: QueryResult, shortened_to: int | None = None) -> str:
-    """The first rows. `shortened_to` keeps fewer of them, and says so."""
-    kept = MAX_ROWS if shortened_to is None else shortened_to
+def show_result(result: QueryResult, shortened: bool = False) -> str:
+    """The first rows. `shortened` keeps fewer of them, and says so."""
+    kept = KEPT_ROWS if shortened else MAX_ROWS
     count = f"more than {len(result.rows)}" if result.truncated else str(len(result.rows))
     lines = [f"Result {result.id}, {count} row{'' if count == '1' else 's'}:"]
     lines.append(" | ".join(result.columns))
     lines += [" | ".join(_cell(cell) for cell in row) for row in result.rows[:kept]]
-    if shortened_to is not None:
+    if shortened:
         lines.append(f"(shortened to save space, rows still shown: {kept})")
     elif len(result.rows) > MAX_ROWS:
         lines.append(f"(only the first {MAX_ROWS} are shown)")

@@ -20,11 +20,11 @@ from starlette.types import Receive, Scope, Send
 from contracts.agent import Answer, AnswerEvent, AskRequest, Info, StepEvent
 from services.agent import prompts
 from services.agent.clients import (
-    CONTEXT_TOKENS,
     Clients,
     ModelClient,
     ModelError,
     ModelUnavailable,
+    PromptRefused,
     RetrievalClient,
     SearchUnavailable,
     SqlClient,
@@ -43,6 +43,7 @@ FAILURES = {
     SqlUnavailable: "sql_unavailable",
     ModelUnavailable: "model_unavailable",
     ModelError: "model_error",
+    PromptRefused: "model_error",
 }
 
 
@@ -159,7 +160,6 @@ def app() -> FastAPI:
             ),
             name=env["MODEL_NAME"],
             extra_body=json.loads(env.get("MODEL_EXTRA_BODY") or "{}"),
-            context_tokens=int(env.get("MODEL_CONTEXT_TOKENS") or CONTEXT_TOKENS),
         ),
     )
     service = create_app(

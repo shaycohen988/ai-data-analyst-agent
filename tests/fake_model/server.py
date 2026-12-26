@@ -10,34 +10,35 @@ import json
 from collections.abc import Callable
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-Reply = str | tuple[str, dict]  # Text, or a tool name with its arguments.
+# Text, a tool name with its arguments, or the status of a refusal.
+Reply = str | tuple[str, dict] | int
 
 
-def create_app(
-    reply: Callable[[dict], Reply], count_prompt: Callable[[dict], int | None] = lambda _: 10
-) -> FastAPI:
-    """Without a number from `count_prompt`, the reply says nothing about tokens."""
+def create_app(reply: Callable[[dict], Reply]) -> FastAPI:
     app = FastAPI(title="Scripted model")
 
     @app.post("/v1/chat/completions")
-    async def chat(request: Request) -> dict:
+    async def chat(request: Request):
         body = await request.json()
-        answer, prompt = reply(body), count_prompt(body)
+        answer = reply(body)
+        if isinstance(answer, int):
+            error = {"code": answer, "message": "refused by the script", "type": "scripted"}
+            return JSONResponse({"error": error}, status_code=answer)
         message = {"role": "assistant", "content": answer if isinstance(answer, str) else None}
         if not isinstance(answer, str):
             name, arguments = answer
             sent = arguments if isinstance(arguments, str) else json.dumps(arguments)
             function = {"name": name, "arguments": sent}
             message["tool_calls"] = [{"id": "x", "type": "function", "function": function}]
-        usage = {"completion_tokens": 5, "prompt_tokens": prompt, "total_tokens": (prompt or 0) + 5}
         return {
             "id": "scripted",
             "object": "chat.completion",
             "created": 0,
             "model": "scripted",
             "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
-            "usage": None if prompt is None else usage,
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
         }
 
     return app

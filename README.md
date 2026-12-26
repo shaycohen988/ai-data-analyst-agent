@@ -53,7 +53,7 @@ winget install ggml.llamacpp
 Any server with an OpenAI-compatible chat API that supports tool calls will do, local or hosted:
 
 ```sh
-cp .env.example .env    # then set the address, name and context window of the model
+cp .env.example .env    # then set the address and name of the model
 docker compose up --build
 ```
 
@@ -150,7 +150,7 @@ With the agent system, one question goes like this:
 4. The final query passes one more check. Does each text value in its filters exist? Did any row come back? If not, the model is asked once to look again.
 5. The page shows every step as it happens, then the answer, chart, SQL and rows.
 
-**Long conversations are shortened.** When the agent's next prompt would no longer fit the model's context window (`MODEL_CONTEXT_TOKENS`, 24,576 by default), old query results keep only their columns, their first 3 rows and the number of rows. If the prompt still does not fit, the schemas that the agent looked up keep only the names of the tables. A newest result that is too big by itself keeps the rows that fit. The model can ask once more for what was shortened. In an investigation by the fixed pipeline, which sends all results at once, they share the room equally instead. The answer, its charts and the check of its claims always use the full results.
+**Results are shortened when the model server refuses a prompt.** A long conversation can outgrow the model's context window. Then every query result in it keeps only its columns, its first 3 rows and the number of rows, and the prompt is sent once more. If the server refuses it again, the run ends as failed. The model can ask again for a result that was shortened. The report of the fixed pipeline, which holds all results of an investigation, follows the same rule. The answer, its charts and the check of its claims always use the full results. This works only with a server that refuses a prompt that is too long, with status 400, as llama.cpp does. A server that silently cuts the prompt instead does not trigger it.
 
 ### What makes it safe
 

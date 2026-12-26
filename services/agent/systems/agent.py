@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from services.agent import prompts, tools
 from services.agent.clients import ToolCall
-from services.agent.conversation import Steps
+from services.agent.conversation import Conversation
 from services.agent.run import Run, Solution
 from services.agent.systems.common import first_search
 
@@ -20,7 +20,8 @@ def solve(run: Run) -> Solution:
     system = prompts.AGENT if mode == "question" else prompts.INVESTIGATOR
     first = prompts.question(run.request.question, found, can_search=True)
     allowed = tools.names(mode)
-    conversation = Steps(run, system, first, tools.schemas(allowed))
+    conversation = Conversation(run, tools.schemas(allowed))
+    conversation.add(prompts.messages(system, first))
     warned_about_repeating = False
 
     for steps_left in range(MAX_STEPS[mode] - 1, -1, -1):
@@ -35,7 +36,7 @@ def solve(run: Run) -> Solution:
         if isinstance(arguments, str):
             run.invalid_calls += 1
             outcome = tools.Outcome(f"Invalid call. {arguments}", ok=False)
-        elif conversation.repeats(key := (call.name, arguments.model_dump_json())):
+        elif (key := (call.name, arguments.model_dump_json())) in conversation.calls:
             if warned_about_repeating:
                 outcome = tools.Outcome("Repeated again.", ok=False)
                 yield _record(run, call, arguments, outcome, started)
@@ -54,7 +55,7 @@ def solve(run: Run) -> Solution:
             return outcome.answer
         number = len(conversation.messages)
         exchange = _exchange(number, reply.text, reply.call, outcome.text, steps_left)
-        conversation.add(exchange, call=repeat_key, shows=outcome.shows)
+        conversation.add(exchange, outcome.results, call=repeat_key)
     return run.failed("step_limit")
 
 

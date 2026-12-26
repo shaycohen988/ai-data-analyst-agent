@@ -5,7 +5,7 @@ param([ValidateSet('4b', '9b', 'stop')][string]$Model = '4b')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-# One number for the model server and the app, so that they cannot differ.
+# The context window of the model server, in tokens. It refuses a prompt that does not fit.
 $contextTokens = 24576
 
 # Only a server that was started from this folder's models is ever stopped.
@@ -42,7 +42,6 @@ while ($true) {
     }
 }
 $env:MODEL_NAME = $name
-$env:MODEL_CONTEXT_TOKENS = $contextTokens
 # The services read the database files when they start, so they start again after new data.
 docker compose up --detach --build --force-recreate --wait agent
 if ($LASTEXITCODE) { throw 'The app did not start.' }
