@@ -37,8 +37,8 @@ RUN uv sync --frozen --no-default-groups --group jobs
 COPY jobs jobs
 COPY sample sample
 COPY services/__init__.py services/
-COPY services/retrieval/__init__.py services/retrieval/embed.py services/retrieval/model_files.py \
-    services/retrieval/text.py services/retrieval/
+COPY services/retrieval/__init__.py services/retrieval/build.py services/retrieval/embed.py \
+    services/retrieval/model_files.py services/retrieval/text.py services/retrieval/
 COPY --from=embedding /models /models
 ENV EMBEDDING_PATH=/models
 USER app

@@ -1,4 +1,4 @@
-"""Searches tables, definitions and stored values in index.db, which `jobs.prepare` creates.
+"""Searches tables, definitions and stored values in index.db, which `build.py` writes.
 
 Tables and definitions are found in two ways. Words find exact names and terms. Meaning finds what
 the question says differently. Each has places of its own in the result, because one ranking made of
@@ -85,6 +85,11 @@ class Index:
         """Named tables, for the experiment that skips search."""
         found = sorted(name for name in self.schemas if name.lower() in names)
         return [Table(name=name, schema_text=self.schemas[name]) for name in found]
+
+    def searchable_names(self) -> dict[int, str]:
+        """By table id, the words in the names of a table and its columns. For the evaluation."""
+        with self._connect() as db:
+            return dict(db.execute("SELECT rowid, names FROM tables"))
 
     def values(
         self, text: str, table: str | None = None, column: str | None = None, limit: int = 5

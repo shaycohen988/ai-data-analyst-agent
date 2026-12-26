@@ -25,7 +25,6 @@ import argparse
 import hashlib
 import json
 import shutil
-import sqlite3
 import tempfile
 import time
 from pathlib import Path
@@ -36,6 +35,7 @@ from jobs.index import build_index
 from jobs.warehouse import build_warehouse
 from sample import shop
 from services.retrieval import embed
+from services.retrieval.build import built_from
 
 ROOT = Path(__file__).resolve().parent.parent
 SUFFIXES = {".sqlite", ".sqlite3", ".db"}
@@ -45,6 +45,7 @@ INDEX_CODE = [
     ROOT / "jobs" / "index.py",
     ROOT / "jobs" / "facts.py",
     ROOT / "jobs" / "describe.py",
+    ROOT / "services" / "retrieval" / "build.py",
     ROOT / "services" / "retrieval" / "embed.py",
     ROOT / "services" / "retrieval" / "model_files.py",
     ROOT / "services" / "retrieval" / "text.py",
@@ -84,7 +85,7 @@ def main() -> None:
     started = time.perf_counter()
     for path in (warehouse, index):
         path.parent.mkdir(parents=True, exist_ok=True)
-    found = _built_from(index)
+    found = built_from(index)
     warehouse_id = _identify_warehouse(originals)
     new_warehouse = not warehouse.exists() or found.get("warehouse") != warehouse_id
     with tempfile.TemporaryDirectory() as temporary:
@@ -104,11 +105,9 @@ def main() -> None:
             return
         sources = sources or _open(args.dataset, originals, Path(temporary))
         # Written last, so a run that stops halfway is noticed and repeated.
-        built_from = {"warehouse": warehouse_id, "index": index_id}
+        ids = {"warehouse": warehouse_id, "index": index_id}
         embedder = embed.load()
-        build_index(
-            warehouse, sources, descriptions, definitions, texts, index, built_from, embedder
-        )
+        build_index(warehouse, sources, descriptions, definitions, texts, index, ids, embedder)
     size = warehouse.stat().st_size / 1e6, index.stat().st_size / 1e6
     print(
         f"Prepared {args.dataset} from {len(sources)} source(s) in "
@@ -144,19 +143,6 @@ def _identify_index(
     for path in INDEX_CODE:
         made_from.update(path.read_bytes())
     return made_from.hexdigest()
-
-
-def _built_from(index: Path) -> dict[str, str]:
-    """The ids stored in an index, or nothing if it is missing, old or damaged."""
-    if not index.exists():
-        return {}
-    db = sqlite3.connect(f"{index.resolve().as_uri()}?mode=ro", uri=True)
-    try:
-        return dict(db.execute("SELECT part, id FROM built_from"))
-    except sqlite3.Error:
-        return {}
-    finally:
-        db.close()
 
 
 def _open(dataset: str, originals: list[Path], temporary: Path) -> list[Path]:

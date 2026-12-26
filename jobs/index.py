@@ -1,41 +1,23 @@
-"""Builds index.db: descriptions, foreign-key links, definitions and stored values.
+"""Gathers the facts about every table, and hands them to the module that builds index.db.
 
-Tables and definitions can be found by words and by meaning. For the second, every table, column and
-definition gets a vector.
+The schema text is written here, because the model that answers reads it.
 """
 
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import chain, islice
 from pathlib import Path
 from typing import Any
 
 from jobs.describe import known
-from jobs.facts import Column, literal, quoted, read_notes, read_table, shorten
+from jobs.facts import Column, Table, literal, quoted, read_notes, read_table, shorten
+from services.retrieval.build import IndexBuilder, new_index
 from services.retrieval.embed import Embedder
-from services.retrieval.text import normalize, words
 
-MAX_DISTINCT = 20_000  # A column with more values holds free text or ids, not categories.
-MAX_VALUE_LENGTH = 80
-
-# UNINDEXED columns are only stored. The others are what a search looks at.
-SCHEMA = """
-CREATE VIRTUAL TABLE tables USING fts5(
-    names, about, table_name UNINDEXED, schema_text UNINDEXED, tokenize = 'porter unicode61'
-);
-CREATE TABLE vectors (table_id INTEGER, vector BLOB);
-CREATE TABLE links (source TEXT, target TEXT, PRIMARY KEY (source, target));
-CREATE VIRTUAL TABLE definitions USING fts5(
-    body, text UNINDEXED, vector UNINDEXED, tokenize = 'porter unicode61'
-);
-CREATE TABLE value_columns (id INTEGER PRIMARY KEY, table_name TEXT, column_name TEXT);
-CREATE TABLE stored_values (id INTEGER PRIMARY KEY, column_id INTEGER, value TEXT, plain TEXT);
-CREATE VIRTUAL TABLE values_fts USING fts5(
-    plain, content = '', detail = none, tokenize = 'trigram'
-);
-CREATE TABLE built_from (part TEXT PRIMARY KEY, id TEXT);
-"""
+MAX_LISTED = 8  # A column with more values shows two of them as examples.
 
 
 def build_index(
@@ -45,51 +27,28 @@ def build_index(
     definitions: Path,
     texts: dict[str, Any],
     target: Path,
-    built_from: dict[str, str],
+    ids: dict[str, str],
     embedder: Embedder,
 ) -> None:
-    """`texts` holds the descriptions that the model wrote. What people wrote comes first."""
-    partial = target.with_suffix(".partial")
-    partial.unlink(missing_ok=True)
+    """`texts` holds the descriptions that the model wrote. What people wrote comes first.
+
+    `ids` says what the index is made from, by the name of each part.
+    """
     data = sqlite3.connect(f"{warehouse.resolve().as_uri()}?mode=ro", uri=True)
     data.text_factory = lambda raw: raw.decode("utf-8", "replace")
-    db = sqlite3.connect(partial)
     try:
-        db.execute("PRAGMA journal_mode = OFF")
-        db.execute("PRAGMA synchronous = OFF")
-        db.executescript(SCHEMA)
-        passages: list[tuple[int, str]] = []
-        for source in sources:
-            for table in table_names(source):
-                explained = _explain(descriptions, texts, table)
-                passages += _add_table(db, data, source.stem, table, explained)
-        vectors = embedder.passages([text for _, text in passages])
-        db.executemany(
-            "INSERT INTO vectors VALUES (?, ?)",
-            ((id_, vector.tobytes()) for (id_, _), vector in zip(passages, vectors, strict=True)),
-        )
-        _add_links(db, data)
-        names = {source.stem for source in sources}
-        notes = json.loads(definitions.read_text("utf-8")) if definitions.exists() else []
-        notes = [item["text"] for item in notes if item["source"] in names]
-        vectors = embedder.passages(notes)
-        db.executemany(
-            "INSERT INTO definitions (body, text, vector) VALUES (?, ?, ?)",
-            (
-                (words(text), text, vector.tobytes())
-                for text, vector in zip(notes, vectors, strict=True)
-            ),
-        )
-        db.execute("CREATE INDEX stored_values_plain ON stored_values (plain)")
-        db.execute("CREATE INDEX stored_values_column ON stored_values (column_id)")
-        db.execute("INSERT INTO values_fts (rowid, plain) SELECT id, plain FROM stored_values")
-        parts = built_from | {"embedding": embedder.name}
-        db.executemany("INSERT INTO built_from VALUES (?, ?)", parts.items())
-        db.commit()
+        with new_index(target, embedder, ids) as index:
+            for source in sources:
+                for table in table_names(source):
+                    explained = _explain(descriptions, texts, table)
+                    _add_table(index, data, source.stem, table, explained)
+            names = {source.stem for source in sources}
+            notes = json.loads(definitions.read_text("utf-8")) if definitions.exists() else []
+            for note in notes:
+                if note["source"] in names:
+                    index.add_definition(note["text"])
     finally:
-        db.close()
         data.close()
-    partial.replace(target)
 
 
 def table_names(source: Path) -> list[str]:
@@ -133,16 +92,38 @@ def _explain(descriptions: Path, texts: dict[str, Any], table: str) -> Explained
     )
 
 
-def _add_table(db, data, source: str, name: str, explained: Explained) -> list[tuple[int, str]]:
-    """Returns the texts by which the table can be found, each with the id of the table."""
+def _add_table(
+    index: IndexBuilder, data: sqlite3.Connection, source: str, name: str, explained: Explained
+) -> None:
     table = read_table(data, name)
+    # The values come first, because the schema text says whether all of them were stored.
+    listed = {column.name: _store_values(index, data, name, column) for column in table.columns}
+    columns = {}
+    for column in table.columns:
+        key = column.name.strip().lower()
+        columns[column.name] = [
+            explained.columns.get(key, ""),
+            *explained.column_words.get(key, []),
+        ]
+    index.add_table(
+        source=source,
+        name=name,
+        schema_text=_schema_text(table, explained, listed),
+        description=explained.about,
+        # Only for search. A wrong one must not mislead the model that answers.
+        other_words=explained.other_words,
+        columns=columns,
+        links=[key[2] for key in table.foreign_keys],
+    )
+
+
+def _schema_text(table: Table, explained: Explained, listed: dict[str, list[str]]) -> str:
     lines = []
     for column in table.columns:
-        values = _index_values(db, data, name, column)
         key = column.name.strip().lower()
         meaning = shorten(explained.columns.get(key, "")).rstrip(".")
         comment = [f"probably: {meaning}" if meaning and key in explained.guessed else meaning]
-        if values and len(values) <= 8:
+        if values := listed[column.name]:
             comment.append(f"values: {', '.join(map(literal, values))}")
         elif column.examples:
             comment.append(f"examples: {', '.join(map(literal, column.examples))}")
@@ -158,62 +139,27 @@ def _add_table(db, data, source: str, name: str, explained: Explained) -> list[t
         for i, (line, note) in enumerate(lines)
     )
     header = f"{table.rows} rows" + (f". {explained.about}" if explained.about else "")
-    schema_text = f"CREATE TABLE {quote(name)} ( -- {header}\n{body}\n);"
-
-    names = " ".join(words(part) for part in [source, name, *(c.name for c in table.columns)])
-    # The other words are only for search. A wrong one must not mislead the model that answers.
-    about = [explained.about, *explained.other_words]
-    passages = [f"{name}: {names}"]
-    if any(about):
-        passages.append(f"{words(name)}: {'. '.join(filter(None, about))}")
-    for column in table.columns:
-        key = column.name.strip().lower()
-        meaning = [explained.columns.get(key, ""), *explained.column_words.get(key, [])]
-        about += meaning
-        text = ". ".join(filter(None, meaning))
-        passages.append(f"{words(name)}, {words(column.name)}: {text}")
-    row = db.execute(
-        "INSERT INTO tables (names, about, table_name, schema_text) VALUES (?, ?, ?, ?)",
-        (names, words(" ".join(about)), name, schema_text),
-    )
-    return [(row.lastrowid, passage) for passage in passages]
+    return f"CREATE TABLE {quote(table.name)} ( -- {header}\n{body}\n);"
 
 
-def _index_values(db, data, table: str, column: Column) -> list[str]:
-    """Stores the distinct values of a text column. Returns them, or [] if not indexed."""
+def _store_values(
+    index: IndexBuilder, data: sqlite3.Connection, table: str, column: Column
+) -> list[str]:
+    """Returns the values to list in the schema: all of them if they are few, otherwise none."""
     if not re.search("char|text|clob", column.kind.lower()):
         return []
-    name = quoted(column.name)
-    values = [
-        value
-        for (value,) in data.execute(
-            f"SELECT DISTINCT {name} FROM {quoted(table)} LIMIT {MAX_DISTINCT + 1}"
-        )
-    ]
-    if len(values) > MAX_DISTINCT:
-        return []
-    values = [v for v in values if isinstance(v, str) and 0 < len(v) <= MAX_VALUE_LENGTH]
-    if not values:
-        return []
-    row = db.execute(
-        "INSERT INTO value_columns (table_name, column_name) VALUES (?, ?)", (table, column.name)
-    )
-    db.executemany(
-        "INSERT INTO stored_values (column_id, value, plain) VALUES (?, ?, ?)",
-        ((row.lastrowid, value, normalize(value)) for value in values),
-    )
-    return values
+    values = _distinct(data, table, column.name)
+    # Enough to see one value too many, even if NULL and the empty text are among the first. The
+    # index does not store those two, so they are not listed either.
+    first = list(islice(values, MAX_LISTED + 3))
+    all_stored = index.add_values(table, column.name, chain(first, values))
+    few = [value for value in first if value is not None and value != ""]
+    return few if all_stored and len(few) <= MAX_LISTED else []
 
 
-def _add_links(db, data) -> None:
-    names = {name.lower(): name for (name,) in db.execute("SELECT table_name FROM tables")}
-    for name in names.values():
-        for key in data.execute(f"PRAGMA foreign_key_list({quoted(name)})"):
-            target = names.get(key[2].lower())
-            if target and target != name:
-                db.executemany(
-                    "INSERT OR IGNORE INTO links VALUES (?, ?)", [(name, target), (target, name)]
-                )
+def _distinct(data: sqlite3.Connection, table: str, column: str) -> Iterator:
+    rows = data.execute(f"SELECT DISTINCT {quoted(column)} FROM {quoted(table)}")
+    return (value for (value,) in rows)
 
 
 def quote(name: str) -> str:

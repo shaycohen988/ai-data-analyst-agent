@@ -4,7 +4,9 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -75,6 +77,25 @@ def test_descriptions_and_definitions_are_used_when_present(run, tmp_path):
     _, index = run()
     assert "full name with title" in index.search("doctors").tables[0].schema_text
     assert index.search("total income").definitions[0].text == text
+
+
+def test_the_schema_lists_the_values_only_if_there_are_no_others(run, tmp_path):
+    long = "x" * 81  # Too long to be stored.
+    rows = [(f"e{n}", f"n{n}", "matt", "new") for n in range(8)]
+    rows += [("", "n8", "", long), (None, None, None, None)]
+    file = tmp_path / "input" / "sources" / "shop.db"
+    create(file, "CREATE TABLE paint (eight TEXT, nine TEXT, finish TEXT, note TEXT)")
+    db = sqlite3.connect(file)
+    with db:
+        db.executemany("INSERT INTO paint VALUES (?, ?, ?, ?)", rows)
+    db.close()
+    lines = run()[1].search("paint").tables[0].schema_text.splitlines()
+    assert lines[1:5] == [
+        "  eight TEXT, -- values: 'e0', 'e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'; 1 missing",
+        "  nine TEXT, -- examples: 'n0', 'n1'; 1 missing",
+        "  finish TEXT, -- values: 'matt'; 1 missing",
+        f"  note TEXT -- examples: 'new', '{long[:40]}…'; 1 missing",
+    ]
 
 
 def test_wal_database_is_read_in_full_and_left_alone(run, tmp_path):
@@ -199,6 +220,22 @@ def test_changed_code_rebuilds(clinic, monkeypatch, tmp_path):
     assert clinic() == {"index.db"}
     monkeypatch.setattr(prepare, "WAREHOUSE_CODE", [code])
     assert clinic() == {"warehouse.db", "index.db"}
+
+
+def test_all_code_that_builds_is_watched_for_changes():
+    """None of that code is in `contracts`, which the image of the job does not hold."""
+    code = """
+import sys, jobs.prepare
+for name, module in sys.modules.items():
+    if name.split(".")[0] in ("jobs", "services", "contracts"):
+        print(module.__file__)
+"""
+    run = [sys.executable, "-c", code]
+    printed = subprocess.run(run, cwd=prepare.ROOT, capture_output=True, text=True, check=True)
+    files = {Path(line) for line in printed.stdout.splitlines()}
+    files = {file for file in files if file.stat().st_size}  # Without the empty __init__.py.
+    watched = {*prepare.WAREHOUSE_CODE, *prepare.INDEX_CODE}
+    assert files - {Path(prepare.__file__)} == watched
 
 
 @pytest.mark.parametrize("content", [b"", b"not a database"])

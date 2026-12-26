@@ -192,6 +192,7 @@ The question does not say which tables exist, what the business terms mean, or h
 - **What people write always wins.** The model fills gaps only. Its text is one readable file, and corrections in it are never overwritten.
 - **Guesses about columns are marked as guesses.** The 4B model called a column with betting odds "shots on target". The model that answers reads "probably:" in front of such text until a person has checked the table.
 - **The other words are used for search only,** because a wrong synonym would mislead the model that answers.
+- **The schema says whether a list is complete.** `values:` lists up to 8 values and means that there are no others, apart from empty texts. If a value was too long to be stored, or there are more than 8, the schema shows two of them as `examples:`.
 - **It works without the model too.** Then the index holds names and examples, and the next start tries again.
 
 | Index | Contents for the benchmark |
@@ -373,7 +374,8 @@ services/
     metrics.py         how requests end, their time and tokens
   retrieval/
     api.py             POST /search, /values
-    index.py           table, definition and value search
+    build.py           writes index.db: its layout and its limits
+    index.py           searches it: tables, definitions and values
     embed.py           text to vectors
     model_files.py     downloads and checks the embedding model
     text.py            text rules shared by building and searching
@@ -386,7 +388,7 @@ jobs/
   warehouse.py         merges the source files
   describe.py          the model explains tables and columns
   facts.py             what code can say for certain about a table
-  index.py             builds index.db
+  index.py             gathers the facts and schema texts for index.db
   download_bird.py     fetches the benchmark
 evals/
   dataset.py           the questions and the dev/test split
@@ -405,7 +407,7 @@ compose.yaml           all containers, compose.fake.yaml adds a scripted model
 start.ps1              starts the model and the app on Windows
 ```
 
-Services share only `contracts` and never import each other's code. The evaluation calls the agent service over HTTP like the web page, and only marks its requests as `evaluation`. Reference answers are never mounted into any service.
+Services share only `contracts` and never import each other's code. Only two modules of the retrieval service know how `index.db` is laid out: `build.py` writes it and `index.py` searches it. The prepare job hands facts to `build.py`, and its image holds that module but not `contracts`. The evaluation calls the agent service over HTTP like the web page, and only marks its requests as `evaluation`. Reference answers are never mounted into any service.
 
 **Quick start.** The repository includes a small shop database made for this project, and works with any OpenAI-compatible model. A stranger needs neither the 1.1 GB warehouse nor this laptop's hardware:
 
@@ -422,6 +424,7 @@ To see the page without any model, `compose.fake.yaml` adds a scripted one that 
 - **Agent rules**, with a scripted fake model: step limit, repeated call, invalid arguments, service failure, rejected submit, unsupported claim, decline, and a conversation or report that outgrows the context window.
 - **Charts:** each result shape gets the right chart.
 - **Preparing data:** only what has changed is done again, and text from people always wins.
+- **Building the index:** what is stored is found again, and a build that fails leaves the previous index in place.
 - **Search:** words and meaning each keep their own places, and foreign keys add the join tables.
 - **Contracts:** all three services run together with a fake model server.
 - **Grader:** row order, duplicates, NULLs, column order, timeout. `evals.grade --self-check` also checks that every reference matches itself.
